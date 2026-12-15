@@ -14,19 +14,21 @@ def make_icon(size=1024):
     src = p('nskpc', 'icon-source.png')
     if os.path.exists(src):
         return Image.open(src).convert('RGBA').resize((size, size), Image.LANCZOS)
+    # Круг фирменного цвета с белой буквой N (рисуем в 2x и сжимаем, чтобы края были гладкими)
     S = size * 2
     im = Image.new('RGBA', (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle((0, 0, S - 1, S - 1), radius=int(S * 0.22), fill=BLUE)
-    d.rounded_rectangle((int(S*.05), int(S*.05), int(S*.95), int(S*.95)), radius=int(S*.18),
-                        outline=(255, 255, 255, 70), width=int(S*.008))
-    font_path = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
-    def centered(text, fs, cy, fill):
-        f = ImageFont.truetype(font_path, fs)
-        l, t, r, b = d.textbbox((0, 0), text, font=f)
-        d.text(((S - (r - l)) / 2 - l, cy - (b - t) / 2 - t), text, font=f, fill=fill)
-    centered('NSK', int(S * 0.36), S * 0.38, (255, 255, 255, 255))
-    centered('PC', int(S * 0.36), S * 0.70, ACCENT)
+    m = int(S * 0.02)
+    d.ellipse((m, m, S - m, S - m), fill=BLUE)
+    r2 = int(S * 0.075)  # тонкое светлое кольцо внутри, как двойная рамка на баннере
+    d.ellipse((m + r2, m + r2, S - m - r2, S - m - r2), outline=ACCENT, width=int(S * 0.012))
+    h, w, t = S * 0.44, S * 0.40, S * 0.105   # высота, ширина и толщина штриха буквы
+    x0, x1 = (S - w) / 2, (S + w) / 2
+    y0, y1 = (S - h) / 2, (S + h) / 2
+    white = (255, 255, 255, 255)
+    d.rectangle((x0, y0, x0 + t, y1), fill=white)
+    d.rectangle((x1 - t, y0, x1, y1), fill=white)
+    d.polygon([(x0, y0), (x0 + t * 1.25, y0), (x1, y1), (x1 - t * 1.25, y1)], fill=white)
     return im.resize((size, size), Image.LANCZOS)
 
 def make_logo():

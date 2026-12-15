@@ -16,6 +16,9 @@ cert.pfx
 *.bak
 *png
 *svg
+# NSKPC: баннер и исходники значка должны попадать в репозиторий
+!flutter/assets/logo.png
+!nskpc/*.png
 *jpg
 sciter.dll
 **pdb
