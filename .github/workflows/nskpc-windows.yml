@@ -330,7 +330,17 @@ jobs:
           python preprocess.py --arp -d ../../nskpc-dist --app-name NSKPC-Desk -m "NSKPC" \
             --custom-arp '{"Contact":{"msi":"ARPCONTACT","v":"https://154pk.ru"},"HelpLink":{"msi":"ARPHELPLINK","v":"https://154pk.ru"},"ReadMe":{"msi":"ARPREADME","v":"https://154pk.ru"}}'
           nuget restore msi.sln
-          msbuild msi.sln -p:Configuration=Release -p:Platform=x64 /p:TargetVersion=Windows10
+          # В bash-шаге msbuild может не оказаться в PATH: находим его через vswhere
+          if command -v msbuild >/dev/null 2>&1; then
+            MSBUILD=msbuild
+          else
+            VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+            MSBUILD="$("$VSWHERE" -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild/**/Bin/amd64/MSBuild.exe' | head -n 1 | tr -d '\r')"
+            [ -n "$MSBUILD" ] || { echo "::error::MSBuild не найден"; exit 1; }
+          fi
+          echo "Using MSBuild: $MSBUILD"
+          # -p: вместо /p:, чтобы Git Bash не принял аргумент за путь
+          "$MSBUILD" msi.sln -p:Configuration=Release -p:Platform=x64 -p:TargetVersion=Windows10
           msi=$(ls ./Package/bin/*/Release/en-us/Package.msi | head -n 1)
           popd
           mv "./res/msi/${msi#./}" "./SignOutput/NSKPC-Desk-${VERSION}-x86_64.msi"
