@@ -3,7 +3,7 @@
 //! Значения берутся из переменных окружения компиляции (в CI это секреты репозитория):
 //! NSKPC_RENDEZVOUS_SERVER, NSKPC_RELAY_SERVER, NSKPC_API_SERVER, NSKPC_RS_PUB_KEY.
 //! Пустые значения не применяются, тогда клиент использует настройки по умолчанию.
-use base64::{engine::general_purpose::STANDARD, Engine as _};
+use hbb_common::base64::{engine::general_purpose::STANDARD, Engine as _};
 use hbb_common::config;
 
 pub const APP_NAME: &str = "NSKPC-Desk";
