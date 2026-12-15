@@ -1,7 +1,7 @@
-name: NSKPC-Desk Windows
+name: NSKPC-Remote Windows
 
-# Сборка NSKPC-Desk для Windows x64: portable/установочный exe и MSI.
-# Запуск: вкладка Actions -> "NSKPC-Desk Windows" -> Run workflow, либо push тега v*.
+# Сборка NSKPC-Remote для Windows x64: portable/установочный exe и MSI.
+# Запуск: вкладка Actions -> "NSKPC-Remote Windows" -> Run workflow, либо push тега v*.
 # Перед первым запуском задайте секреты репозитория (Settings -> Secrets and variables -> Actions):
 #   NSKPC_RENDEZVOUS_SERVER  адрес вашего hbbs (например, desk.example.ru)       - обязателен
 #   NSKPC_RS_PUB_KEY         публичный ключ сервера (содержимое id_ed25519.pub)  - обязателен
@@ -245,7 +245,7 @@ jobs:
         with:
           name: x86_64-pc-windows-msvc
 
-      - name: Build NSKPC-Desk
+      - name: Build NSKPC-Remote
         run: |
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
           mv ./flutter/build/windows/x64/runner/Release ./rustdesk
@@ -302,8 +302,9 @@ jobs:
       - name: Check the built version
         shell: bash
         run: |
-          reported=$(./rustdesk/rustdesk.exe --version | tr -d '\r\n')
-          echo "rustdesk.exe reports: $reported"
+          mv ./rustdesk/rustdesk.exe ./rustdesk/NSKPC-Remote.exe
+          reported=$(./rustdesk/NSKPC-Remote.exe --version | tr -d '\r\n')
+          echo "NSKPC-Remote.exe reports: $reported"
           [ "$reported" = "$VERSION" ] || { echo "::error::Версия $reported не совпадает с $VERSION"; exit 1; }
 
       - name: Build single-file exe
@@ -312,15 +313,15 @@ jobs:
           sed -i '/dpiAware/d' res/manifest.xml
           pushd ./libs/portable
           pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/rustdesk.exe
+          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/NSKPC-Remote.exe
           popd
           mkdir -p ./SignOutput
-          mv ./target/release/rustdesk-portable-packer.exe "./SignOutput/NSKPC-Desk-${VERSION}-x86_64.exe"
+          mv ./target/release/rustdesk-portable-packer.exe "./SignOutput/NSKPC-Remote-${VERSION}-x86_64.exe"
 
       - name: Upload exe (early, before MSI)
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: NSKPC-Desk-exe-only
+          name: NSKPC-Remote-exe-only
           path: ./SignOutput/*.exe
           if-no-files-found: error
 
@@ -332,9 +333,8 @@ jobs:
         run: |
           # preprocess.py ищет в каталоге дистрибутива файл <имя-приложения>.exe
           cp -r ./rustdesk ./nskpc-dist
-          mv ./nskpc-dist/rustdesk.exe ./nskpc-dist/NSKPC-Desk.exe
           pushd ./res/msi
-          python preprocess.py --arp -d ../../nskpc-dist --app-name NSKPC-Desk -m "NSKPC" \
+          python preprocess.py --arp -d ../../nskpc-dist --app-name NSKPC-Remote -m "NSKPC" \
             --custom-arp '{"Contact":{"msi":"ARPCONTACT","v":"https://154pk.ru"},"HelpLink":{"msi":"ARPHELPLINK","v":"https://154pk.ru"},"ReadMe":{"msi":"ARPREADME","v":"https://154pk.ru"}}'
           nuget restore msi.sln
           # В bash-шаге msbuild может не оказаться в PATH: находим его через vswhere
@@ -350,8 +350,8 @@ jobs:
           "$MSBUILD" msi.sln -p:Configuration=Release -p:Platform=x64 -p:TargetVersion=Windows10
           msi=$(ls ./Package/bin/*/Release/en-us/Package.msi | head -n 1)
           popd
-          mv "./res/msi/${msi#./}" "./SignOutput/NSKPC-Desk-${VERSION}-x86_64.msi"
-          sha256sum ./SignOutput/NSKPC-Desk-*
+          mv "./res/msi/${msi#./}" "./SignOutput/NSKPC-Remote-${VERSION}-x86_64.msi"
+          sha256sum ./SignOutput/NSKPC-Remote-*
 
       - name: Sign update metadata
         if: env.TAG_NAME != 'nightly'
@@ -365,7 +365,7 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: NSKPC-Desk-windows-x64
+          name: NSKPC-Remote-windows-x64
           path: ./SignOutput/*
           if-no-files-found: error
 
@@ -374,6 +374,6 @@ jobs:
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           tag_name: ${{ env.TAG_NAME }}
-          name: NSKPC-Desk ${{ env.VERSION }}
+          name: NSKPC-Remote ${{ env.VERSION }}
           prerelease: ${{ env.TAG_NAME == 'nightly' }}
           files: ./SignOutput/*

@@ -27,7 +27,14 @@ import '../../common.dart';
 import '../../models/platform_model.dart';
 
 class PeerTabPage extends StatefulWidget {
-  const PeerTabPage({Key? key}) : super(key: key);
+  final Color? activeTabColor;
+  final bool showTabBar;
+
+  const PeerTabPage({
+    Key? key,
+    this.activeTabColor,
+    this.showTabBar = true,
+  }) : super(key: key);
   @override
   State<PeerTabPage> createState() => _PeerTabPageState();
 }
@@ -119,9 +126,12 @@ class _PeerTabPageState extends State<PeerTabPage>
                 child: selectionWrap(Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Expanded(
-                        child: visibleContextMenuListener(
-                            _createSwitchBar(context))),
+                    if (widget.showTabBar)
+                      Expanded(
+                          child: visibleContextMenuListener(
+                              _createSwitchBar(context)))
+                    else
+                      const Spacer(),
                     if (stateGlobal.isPortrait.isTrue)
                       ..._portraitRightActions(context)
                     else
@@ -146,7 +156,8 @@ class _PeerTabPageState extends State<PeerTabPage>
         children: model.visibleEnabledOrderedIndexs.map((t) {
           final selected = model.currentTab == t;
           final color = selected
-              ? MyTheme.tabbar(context).selectedTextColor
+              ? (widget.activeTabColor ??
+                  MyTheme.tabbar(context).selectedTextColor)
               : MyTheme.tabbar(context).unSelectedTextColor
             ?..withOpacity(0.5);
           final hover = false.obs;

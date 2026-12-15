@@ -1,4 +1,4 @@
-# NSKPC-Desk
+# NSKPC Доступ (NSKPC-Remote)
 
 Клиент удалённой поддержки **NSKPC — Новосибирский компьютерный сервис** (https://154pk.ru).
 Основан на [RustDesk](https://github.com/rustdesk/rustdesk) (AGPL-3.0, см. `LICENCE`), работает только через сервер NSKPC.
@@ -24,10 +24,10 @@
 
 ```
 python3 nskpc/bump_version.py 1.5.6
-git commit -am "NSKPC-Desk 1.5.6" && git tag v1.5.6 && git push && git push --tags
+git commit -am "NSKPC-Remote 1.5.6" && git tag v1.5.6 && git push && git push --tags
 ```
 
-Workflow `NSKPC-Desk Windows` соберёт `NSKPC-Desk-<версия>-x86_64.exe` (один файл, он же установщик) и `.msi`,
+Workflow `NSKPC-Remote Windows` соберёт `NSKPC-Remote-<версия>-x86_64.exe` (один файл, он же установщик) и `.msi`,
 подпишет метаданные обновления и опубликует релиз. Тег **обязан** быть `vX.Y.Z` и равен версии в `Cargo.toml`.
 Ручной запуск (Actions → Run workflow) с тегом `nightly` делает пробную неподписанную сборку: клиенты её не получают.
 
@@ -45,6 +45,6 @@ Workflow `NSKPC-Desk Windows` соберёт `NSKPC-Desk-<версия>-x86_64.e
 
 ## Важно
 
-- Имя приложения `NSKPC-Desk` означает **отдельную папку настроек**: у клиента будет новый ID и пароль, а не ID прежнего RustDesk.
+- Имя приложения `NSKPC-Remote` означает **отдельную папку настроек**: у клиента будет новый ID и пароль, а не ID прежнего RustDesk.
 - Файлы не подписаны сертификатом Windows, SmartScreen может предупреждать.
-- Клиенты со старым RustDesk (например, 1.2.7) сами в NSKPC-Desk не обновятся: первую установку нужно сделать вручную.
+- Клиенты со старым RustDesk (например, 1.2.7) сами в NSKPC-Remote не обновятся: первую установку нужно сделать вручную.

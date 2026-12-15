@@ -1227,7 +1227,7 @@ pub async fn do_check_software_update() -> hbb_common::ResultType<()> {
     let client = create_http_client_async(tls_type, false);
     let latest_release_response: ResultType<_> = match client
         .get(&url)
-        .header("User-Agent", "NSKPC-Desk")
+        .header("User-Agent", "NSKPC-Remote")
         .header("Accept", "application/vnd.github+json")
         .send()
         .await
@@ -1239,7 +1239,7 @@ pub async fn do_check_software_update() -> hbb_common::ResultType<()> {
                 let client = create_http_client_async(tls_type, false);
                 match client
         .get(&url)
-        .header("User-Agent", "NSKPC-Desk")
+        .header("User-Agent", "NSKPC-Remote")
         .header("Accept", "application/vnd.github+json")
         .send()
         .await {

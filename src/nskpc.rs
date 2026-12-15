@@ -1,4 +1,4 @@
-//! NSKPC-Desk: фирменное имя и адрес собственного сервера, зашиваемые при сборке.
+//! NSKPC-Remote: фирменное имя и адрес собственного сервера, зашиваемые при сборке.
 //!
 //! Значения берутся из переменных окружения компиляции (в CI это секреты репозитория):
 //! NSKPC_RENDEZVOUS_SERVER, NSKPC_RELAY_SERVER, NSKPC_API_SERVER, NSKPC_RS_PUB_KEY.
@@ -6,10 +6,10 @@
 use hbb_common::base64::{engine::general_purpose::STANDARD, Engine as _};
 use hbb_common::config;
 
-pub const APP_NAME: &str = "NSKPC-Desk";
+pub const APP_NAME: &str = "NSKPC-Remote";
 
 // Имя не "RustDesk" => is_custom_client() == true: отключены проверка и автообновление
-// с серверов оригинального проекта, а установка идёт в каталог и службу NSKPC-Desk.
+// с серверов оригинального проекта, а установка идёт в каталог и службу NSKPC-Remote.
 pub fn apply() {
     *config::APP_NAME.write().unwrap() = APP_NAME.to_owned();
     let baked = [

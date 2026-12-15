@@ -2641,7 +2641,7 @@ class _AboutState extends State<_About> {
       final scrollController = ScrollController();
       return SingleChildScrollView(
         controller: scrollController,
-        child: _Card(title: translate('About RustDesk').replaceAll('RustDesk', bind.mainGetAppNameSync()), children: [
+        child: _Card(title: translate('About RustDesk').replaceAll('RustDesk', 'NSKPC Доступ'), children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2681,7 +2681,7 @@ class _AboutState extends State<_About> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'NSKPC-Desk · NSKPC (154pk.ru)\nBased on RustDesk, Copyright © Purslane Tech Pte. Ltd.\n$license',
+                            'NSKPC Доступ (NSKPC-Remote) · NSKPC (154pk.ru)\nОсновано на RustDesk, Copyright © Purslane Tech Pte. Ltd.\n$license',
                             style: const TextStyle(color: Colors.white),
                           ),
                           Text(

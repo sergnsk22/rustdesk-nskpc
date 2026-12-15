@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Инструменты подписи обновлений NSKPC-Desk.
+"""Инструменты подписи обновлений NSKPC-Remote.
 
   python3 nskpc/update_tools.py genkey
       Создаёт пару ключей Ed25519. PUBLIC -> секрет репозитория NSKPC_UPDATE_PUBKEY,
       PRIVATE -> секрет NSKPC_UPDATE_SIGNING_KEY. Приватный ключ храните только в секретах и не публикуйте.
 
   python3 nskpc/update_tools.py sign --repo владелец/репозиторий --tag v1.5.6 --version 1.5.6 --dir SignOutput
-      Читает NSKPC-Desk-<version>-x86_64.exe/.msi из каталога, создаёт rustdesk-update.json и
+      Читает NSKPC-Remote-<version>-x86_64.exe/.msi из каталога, создаёт rustdesk-update.json и
       rustdesk-update.json.sig (приватный ключ берётся из переменной NSKPC_UPDATE_SIGNING_KEY).
 
 Формат и контекст подписи должны совпадать с src/update_metadata.rs. Нужен пакет: pip install cryptography
@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives import serialization
 
 KEY_ID = "nskpc-ed25519-1"          # = nskpc::UPDATE_KEY_ID
 CONTEXT = b"RustDesk update metadata v1\n"  # = UPDATE_METADATA_SIGNATURE_CONTEXT
-ARTIFACTS = [("exe", "NSKPC-Desk-{v}-x86_64.exe"), ("msi", "NSKPC-Desk-{v}-x86_64.msi")]
+ARTIFACTS = [("exe", "NSKPC-Remote-{v}-x86_64.exe"), ("msi", "NSKPC-Remote-{v}-x86_64.msi")]
 
 def genkey():
     sk = Ed25519PrivateKey.generate()
