@@ -108,7 +108,7 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
     }
     gFFI.peerTabModel.setCurrentTab(targetTab);
     if (targetTab == PeerTabIndex.ab.index) {
-      gFFI.abModel.pullAb(quiet: false);
+      gFFI.abModel.pullAb(force: null, quiet: false);
     }
   }
 
