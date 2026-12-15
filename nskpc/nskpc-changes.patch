@@ -1,0 +1,515 @@
+diff -ruN -x '*.png' -x '*.ico' -x '*.svg' -x .github -x README.md -x nskpc orig/rustdesk-master/Cargo.toml out/NSKPC-Desk/Cargo.toml
+--- orig/rustdesk-master/Cargo.toml	2026-12-14 17:11:19.000000000 +0000
++++ out/NSKPC-Desk/Cargo.toml	2026-12-15 02:11:53.295851400 +0000
+@@ -264,9 +264,9 @@
+ webrtc-sctp = { git = "https://github.com/rustdesk-org/webrtc", rev = "e4e17990ea8342192d7164d3a8cadc48ef083d5b" }
+ 
+ [package.metadata.winres]
+-LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."
+-ProductName = "RustDesk"
+-FileDescription = "RustDesk Remote Desktop"
++LegalCopyright = "NSKPC (154pk.ru). Based on RustDesk, Copyright © Purslane Tech Pte. Ltd."
++ProductName = "NSKPC-Desk"
++FileDescription = "NSKPC-Desk Remote Support"
+ OriginalFilename = "rustdesk.exe"
+ 
+ [target.'cfg(target_os="windows")'.build-dependencies]
+diff -ruN -x '*.png' -x '*.ico' -x '*.svg' -x .github -x README.md -x nskpc orig/rustdesk-master/flutter/lib/common.dart out/NSKPC-Desk/flutter/lib/common.dart
+--- orig/rustdesk-master/flutter/lib/common.dart	2026-12-14 17:11:19.000000000 +0000
++++ out/NSKPC-Desk/flutter/lib/common.dart	2026-12-15 02:12:03.115087935 +0000
+@@ -3871,9 +3871,15 @@
+               return Container();
+             },
+           );
+-          return Container(
+-            constraints: BoxConstraints(maxWidth: 300, maxHeight: 60),
+-            child: image,
++          return MouseRegion(
++            cursor: SystemMouseCursors.click,
++            child: GestureDetector(
++              onTap: () => launchUrl(Uri.parse('https://154pk.ru')),
++              child: Container(
++                constraints: BoxConstraints(maxWidth: 300, maxHeight: 60),
++                child: image,
++              ),
++            ),
+           ).marginOnly(left: 12, right: 12, top: 12);
+         }
+         return const Offstage();
+diff -ruN -x '*.png' -x '*.ico' -x '*.svg' -x .github -x README.md -x nskpc orig/rustdesk-master/flutter/lib/desktop/pages/connection_page.dart out/NSKPC-Desk/flutter/lib/desktop/pages/connection_page.dart
+--- orig/rustdesk-master/flutter/lib/desktop/pages/connection_page.dart	2026-12-14 17:11:19.000000000 +0000
++++ out/NSKPC-Desk/flutter/lib/desktop/pages/connection_page.dart	2026-12-15 02:12:03.114206720 +0000
+@@ -10,7 +10,6 @@
+ import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
+ import 'package:flutter_hbb/models/state_model.dart';
+ import 'package:get/get.dart';
+-import 'package:url_launcher/url_launcher_string.dart';
+ import 'package:window_manager/window_manager.dart';
+ import 'package:flutter_hbb/models/peer_model.dart';
+ 
+@@ -34,21 +33,11 @@
+ /// State for the connection page.
+ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
+   final _svcStopped = Get.find<RxBool>(tag: 'stop-service');
+-  final _svcIsUsingPublicServer = true.obs;
+   Timer? _updateTimer;
+ 
+   double get em => 14.0;
+   double? get height => bind.isIncomingOnly() ? null : em * 3;
+ 
+-  void onUsePublicServerGuide() {
+-    const url = "https://rustdesk.com/pricing";
+-    canLaunchUrlString(url).then((can) {
+-      if (can) {
+-        launchUrlString(url);
+-      }
+-    });
+-  }
+-
+   @override
+   void initState() {
+     super.initState();
+@@ -78,37 +67,6 @@
+               .marginOnly(left: em),
+         );
+ 
+-    setupServerWidget() => Flexible(
+-          child: Offstage(
+-            offstage: !(!_svcStopped.value &&
+-                stateGlobal.svcStatus.value == SvcStatus.ready &&
+-                _svcIsUsingPublicServer.value),
+-            child: Row(
+-              crossAxisAlignment: CrossAxisAlignment.center,
+-              children: [
+-                Text(', ', style: TextStyle(fontSize: em)),
+-                Flexible(
+-                  child: InkWell(
+-                    onTap: onUsePublicServerGuide,
+-                    child: Row(
+-                      children: [
+-                        Flexible(
+-                          child: Text(
+-                            translate('setup_server_tip'),
+-                            style: TextStyle(
+-                                decoration: TextDecoration.underline,
+-                                fontSize: em),
+-                          ),
+-                        ),
+-                      ],
+-                    ),
+-                  ),
+-                )
+-              ],
+-            ),
+-          ),
+-        );
+-
+     basicWidget() => Row(
+           crossAxisAlignment: CrossAxisAlignment.center,
+           children: [
+@@ -131,9 +89,6 @@
+             ),
+             // stop
+             if (!isIncomingOnly) startServiceWidget(),
+-            // ready && public
+-            // No need to show the guide if is custom client.
+-            if (!isIncomingOnly) setupServerWidget(),
+           ],
+         );
+ 
+@@ -180,7 +135,6 @@
+     } else {
+       stateGlobal.svcStatus.value = SvcStatus.notReady;
+     }
+-    _svcIsUsingPublicServer.value = await bind.mainIsUsingPublicServer();
+     try {
+       stateGlobal.videoConnCount.value = status['video_conn_count'] as int;
+     } catch (_) {}
+diff -ruN -x '*.png' -x '*.ico' -x '*.svg' -x .github -x README.md -x nskpc orig/rustdesk-master/flutter/lib/desktop/pages/desktop_home_page.dart out/NSKPC-Desk/flutter/lib/desktop/pages/desktop_home_page.dart
+--- orig/rustdesk-master/flutter/lib/desktop/pages/desktop_home_page.dart	2026-12-14 17:11:19.000000000 +0000
++++ out/NSKPC-Desk/flutter/lib/desktop/pages/desktop_home_page.dart	2026-12-15 07:09:00.609163485 +0000
+@@ -439,15 +439,11 @@
+         await start_service(true);
+       });
+     }
+-    if (!bind.isCustomClient() &&
+-        updateUrl.isNotEmpty &&
+-        !isCardClosed &&
+-        bind.mainUriPrefixSync().contains('rustdesk')) {
++    if (updateUrl.isNotEmpty && !isCardClosed) {
+       final isToUpdate = (isWindows || isMacOS) && bind.mainIsInstalled();
+       String btnText = isToUpdate ? 'Update' : 'Download';
+       GestureTapCallback onPressed = () async {
+-        final Uri url = Uri.parse('https://rustdesk.com/download');
+-        await launchUrl(url);
++        await launchUrl(Uri.parse(updateUrl));
+       };
+       if (isToUpdate) {
+         onPressed = () {
+@@ -461,9 +457,7 @@
+           onPressed,
+           closeButton: true,
+           help: isToUpdate ? 'Changelog' : null,
+-          link: isToUpdate
+-              ? 'https://github.com/rustdesk/rustdesk/releases/tag/${bind.mainGetNewVersion()}'
+-              : null);
++          link: isToUpdate ? updateUrl : null);
+     }
+     if (systemError.isNotEmpty) {
+       return buildInstallCard("", systemError, "", () {});
+diff -ruN -x '*.png' -x '*.ico' -x '*.svg' -x .github -x README.md -x nskpc orig/rustdesk-master/flutter/lib/desktop/pages/desktop_setting_page.dart out/NSKPC-Desk/flutter/lib/desktop/pages/desktop_setting_page.dart
+--- orig/rustdesk-master/flutter/lib/desktop/pages/desktop_setting_page.dart	2026-12-14 17:11:19.000000000 +0000
++++ out/NSKPC-Desk/flutter/lib/desktop/pages/desktop_setting_page.dart	2026-12-15 07:09:00.609784960 +0000
+@@ -601,7 +601,7 @@
+             ),
+           ),
+       ],
+-      if (!isWeb && !bind.isCustomClient())
++      if (!isWeb)
+         _OptionCheckBox(
+           context,
+           'Check for software update on startup',
+@@ -2641,7 +2641,7 @@
+       final scrollController = ScrollController();
+       return SingleChildScrollView(
+         controller: scrollController,
+-        child: _Card(title: translate('About RustDesk'), children: [
++        child: _Card(title: translate('About RustDesk').replaceAll('RustDesk', bind.mainGetAppNameSync()), children: [
+           Column(
+             crossAxisAlignment: CrossAxisAlignment.start,
+             children: [
+@@ -2663,15 +2663,7 @@
+                       .marginSymmetric(vertical: 4.0)),
+               InkWell(
+                   onTap: () {
+-                    launchUrlString('https://rustdesk.com/privacy.html');
+-                  },
+-                  child: Text(
+-                    translate('Privacy Statement'),
+-                    style: linkStyle,
+-                  ).marginSymmetric(vertical: 4.0)),
+-              InkWell(
+-                  onTap: () {
+-                    launchUrlString('https://rustdesk.com');
++                    launchUrlString('https://154pk.ru');
+                   },
+                   child: Text(
+                     translate('Website'),
+@@ -2689,7 +2681,7 @@
+                         crossAxisAlignment: CrossAxisAlignment.start,
+                         children: [
+                           Text(
+-                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\n$license',
++                            'NSKPC-Desk · NSKPC (154pk.ru)\nBased on RustDesk, Copyright © Purslane Tech Pte. Ltd.\n$license',
+                             style: const TextStyle(color: Colors.white),
+                           ),
+                           Text(
+diff -ruN -x '*.png' -x '*.ico' -x '*.svg' -x .github -x README.md -x nskpc orig/rustdesk-master/flutter/windows/runner/Runner.rc out/NSKPC-Desk/flutter/windows/runner/Runner.rc
+--- orig/rustdesk-master/flutter/windows/runner/Runner.rc	2026-12-14 17:11:19.000000000 +0000
++++ out/NSKPC-Desk/flutter/windows/runner/Runner.rc	2026-12-15 02:11:53.296546989 +0000
+@@ -89,13 +89,13 @@
+     BEGIN
+         BLOCK "040904e4"
+         BEGIN
+-            VALUE "CompanyName", "Purslane Tech Pte. Ltd." "\0"
+-            VALUE "FileDescription", "RustDesk Remote Desktop" "\0"
++            VALUE "CompanyName", "NSKPC" "\0"
++            VALUE "FileDescription", "NSKPC-Desk Remote Support" "\0"
+             VALUE "FileVersion", VERSION_AS_STRING "\0"
+             VALUE "InternalName", "rustdesk" "\0"
+-            VALUE "LegalCopyright", "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved." "\0"
++            VALUE "LegalCopyright", "NSKPC (154pk.ru). Based on RustDesk." "\0"
+             VALUE "OriginalFilename", "rustdesk.exe" "\0"
+-            VALUE "ProductName", "RustDesk" "\0"
++            VALUE "ProductName", "NSKPC-Desk" "\0"
+             VALUE "ProductVersion", VERSION_AS_STRING "\0"
+         END
+     END
+diff -ruN -x '*.png' -x '*.ico' -x '*.svg' -x .github -x README.md -x nskpc orig/rustdesk-master/src/common.rs out/NSKPC-Desk/src/common.rs
+--- orig/rustdesk-master/src/common.rs	2026-12-14 17:11:19.000000000 +0000
++++ out/NSKPC-Desk/src/common.rs	2026-12-15 07:08:42.241238942 +0000
+@@ -1067,7 +1067,7 @@
+ }
+ 
+ pub fn check_software_update() {
+-    if is_custom_client() {
++    if !crate::nskpc::updates_enabled() {
+         return;
+     }
+     let opt = LocalConfig::get_option(keys::OPTION_ENABLE_CHECK_UPDATE);
+@@ -1105,11 +1105,16 @@
+         bail!("Update URL has no path: {}", update_url);
+     };
+     let segments = segments.collect::<Vec<_>>();
++    let Some((owner, repo)) = crate::nskpc::update_repo() else {
++        bail!("Update repository is not configured");
++    };
+     let release_id = match segments.as_slice() {
+-        ["rustdesk", "rustdesk", "releases", "tag", release_id] => *release_id,
+-        ["rustdesk", "rustdesk", "releases", "tag", release_id, ""] => *release_id,
++        [o, r, "releases", "tag", release_id] if *o == owner && *r == repo => *release_id,
++        [o, r, "releases", "tag", release_id, ""] if *o == owner && *r == repo => *release_id,
+         _ => bail!(
+-            "Update URL is not a RustDesk release tag URL: {}",
++            "Update URL is not a release tag URL of {}/{}: {}",
++            owner,
++            repo,
+             update_url
+         ),
+     };
+@@ -1182,26 +1187,62 @@
+     Ok(())
+ }
+ 
+-// No need to check `danger_accept_invalid_cert` for now.
+-// Because the url is always `https://api.rustdesk.com/version/latest`.
++fn process_github_latest_release(bytes: Bytes, owner: &str, repo: &str) -> ResultType<()> {
++    #[derive(serde::Deserialize)]
++    struct LatestRelease {
++        tag_name: String,
++        #[serde(default)]
++        draft: bool,
++        #[serde(default)]
++        prerelease: bool,
++    }
++    let release: LatestRelease = serde_json::from_slice(&bytes)?;
++    if release.draft || release.prerelease {
++        clear_software_update_url();
++        return Ok(());
++    }
++    let url = format!(
++        "https://github.com/{owner}/{repo}/releases/tag/{}",
++        release.tag_name
++    );
++    let synthetic = serde_json::to_vec(&serde_json::json!({ "url": url }))?;
++    process_software_update_check_response(Bytes::from(synthetic))
++}
++
++// Проверка новой версии: последний (не черновик и не пред-релиз) релиз вашего репозитория.
++// Адрес всегда https://api.github.com/repos/<NSKPC_UPDATE_REPO>/releases/latest.
+ #[tokio::main(flavor = "current_thread")]
+ pub async fn do_check_software_update() -> hbb_common::ResultType<()> {
+-    let (request, url) =
+-        hbb_common::version_check_request(hbb_common::VER_TYPE_RUSTDESK_CLIENT.to_string());
++    let Some((owner, repo)) = crate::nskpc::update_repo().filter(|_| crate::nskpc::updates_enabled())
++    else {
++        clear_software_update_url();
++        return Ok(());
++    };
++    let url = format!("https://api.github.com/repos/{owner}/{repo}/releases/latest");
+     let proxy_conf = Config::get_socks();
+     let tls_url = get_url_for_tls(&url, &proxy_conf);
+     let tls_type = get_cached_tls_type(tls_url);
+     let is_tls_not_cached = tls_type.is_none();
+     let tls_type = tls_type.unwrap_or(TlsType::Rustls);
+     let client = create_http_client_async(tls_type, false);
+-    let latest_release_response: ResultType<_> = match client.post(&url).json(&request).send().await
++    let latest_release_response: ResultType<_> = match client
++        .get(&url)
++        .header("User-Agent", "NSKPC-Desk")
++        .header("Accept", "application/vnd.github+json")
++        .send()
++        .await
+     {
+         Ok(resp) => Ok((tls_type, resp)),
+         Err(err) => {
+             if is_tls_not_cached && err.is_request() {
+                 let tls_type = TlsType::NativeTls;
+                 let client = create_http_client_async(tls_type, false);
+-                match client.post(&url).json(&request).send().await {
++                match client
++        .get(&url)
++        .header("User-Agent", "NSKPC-Desk")
++        .header("Accept", "application/vnd.github+json")
++        .send()
++        .await {
+                     Ok(resp) => Ok((tls_type, resp)),
+                     Err(err) => Err(err.into()),
+                 }
+@@ -1224,7 +1265,8 @@
+         }
+         Err(err) => Err(err),
+     };
+-    let result = response_bytes.and_then(process_software_update_check_response);
++    let result = response_bytes
++        .and_then(|bytes| process_github_latest_release(bytes, owner, repo));
+     if result.is_err() {
+         clear_software_update_url();
+     }
+@@ -2516,6 +2558,11 @@
+ }
+ 
+ pub fn load_custom_client() {
++    load_custom_client_inner();
++    crate::nskpc::apply();
++}
++
++fn load_custom_client_inner() {
+     #[cfg(debug_assertions)]
+     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
+         read_custom_client(data.trim());
+diff -ruN -x '*.png' -x '*.ico' -x '*.svg' -x .github -x README.md -x nskpc orig/rustdesk-master/src/lib.rs out/NSKPC-Desk/src/lib.rs
+--- orig/rustdesk-master/src/lib.rs	2026-12-14 17:11:19.000000000 +0000
++++ out/NSKPC-Desk/src/lib.rs	2026-12-15 02:11:53.293287541 +0000
+@@ -49,6 +49,7 @@
+ #[cfg(not(any(target_os = "android", target_os = "ios")))]
+ pub mod core_main;
+ mod custom_server;
++mod nskpc;
+ mod lang;
+ #[cfg(not(any(target_os = "android", target_os = "ios")))]
+ mod port_forward;
+diff -ruN -x '*.png' -x '*.ico' -x '*.svg' -x .github -x README.md -x nskpc orig/rustdesk-master/src/nskpc.rs out/NSKPC-Desk/src/nskpc.rs
+--- orig/rustdesk-master/src/nskpc.rs	1970-01-01 00:00:00.000000000 +0000
++++ out/NSKPC-Desk/src/nskpc.rs	2026-12-15 07:08:42.235527316 +0000
+@@ -0,0 +1,57 @@
++//! NSKPC-Desk: фирменное имя и адрес собственного сервера, зашиваемые при сборке.
++//!
++//! Значения берутся из переменных окружения компиляции (в CI это секреты репозитория):
++//! NSKPC_RENDEZVOUS_SERVER, NSKPC_RELAY_SERVER, NSKPC_API_SERVER, NSKPC_RS_PUB_KEY.
++//! Пустые значения не применяются, тогда клиент использует настройки по умолчанию.
++use base64::{engine::general_purpose::STANDARD, Engine as _};
++use hbb_common::config;
++
++pub const APP_NAME: &str = "NSKPC-Desk";
++
++// Имя не "RustDesk" => is_custom_client() == true: отключены проверка и автообновление
++// с серверов оригинального проекта, а установка идёт в каталог и службу NSKPC-Desk.
++pub fn apply() {
++    *config::APP_NAME.write().unwrap() = APP_NAME.to_owned();
++    let baked = [
++        ("custom-rendezvous-server", option_env!("NSKPC_RENDEZVOUS_SERVER")),
++        ("relay-server", option_env!("NSKPC_RELAY_SERVER")),
++        ("api-server", option_env!("NSKPC_API_SERVER")),
++        ("key", option_env!("NSKPC_RS_PUB_KEY")),
++    ];
++    let mut settings = config::OVERWRITE_SETTINGS.write().unwrap();
++    for (key, value) in baked {
++        let value = value.unwrap_or_default().trim();
++        if !value.is_empty() {
++            settings.insert(key.to_owned(), value.to_owned());
++        }
++    }
++}
++
++/// Идентификатор ключа подписи обновлений (должен совпадать с nskpc/update_tools.py).
++pub const UPDATE_KEY_ID: &str = "nskpc-ed25519-1";
++
++/// Репозиторий GitHub (`владелец/имя`), откуда берутся обновления. Задаётся при сборке
++/// переменной NSKPC_UPDATE_REPO (в CI это github.repository). Других источников нет.
++pub fn update_repo() -> Option<(&'static str, &'static str)> {
++    let repo = option_env!("NSKPC_UPDATE_REPO")?.trim();
++    let (owner, name) = repo.split_once('/')?;
++    let valid = |s: &str| {
++        !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
++    };
++    if valid(owner) && valid(name) {
++        Some((owner, name))
++    } else {
++        None
++    }
++}
++
++/// Публичный ключ Ed25519 (base64, 32 байта), которым должны быть подписаны обновления.
++pub fn update_public_key() -> Option<[u8; 32]> {
++    let decoded = STANDARD.decode(option_env!("NSKPC_UPDATE_PUBKEY")?.trim()).ok()?;
++    decoded.try_into().ok()
++}
++
++/// Обновления работают только если заданы и репозиторий, и ключ.
++pub fn updates_enabled() -> bool {
++    update_repo().is_some() && update_public_key().is_some()
++}
+diff -ruN -x '*.png' -x '*.ico' -x '*.svg' -x .github -x README.md -x nskpc orig/rustdesk-master/src/update_metadata/offline.rs out/NSKPC-Desk/src/update_metadata/offline.rs
+--- orig/rustdesk-master/src/update_metadata/offline.rs	2026-12-14 17:11:19.000000000 +0000
++++ out/NSKPC-Desk/src/update_metadata/offline.rs	2026-12-15 07:08:42.235860978 +0000
+@@ -60,12 +60,13 @@
+     signature_bytes: &[u8],
+     requirements: OfflineUpdateMetadataRequirements<'_>,
+ ) -> ResultType<VerifiedUpdateArtifact> {
++    let trusted_keys = super::trusted_update_keys();
+     verify_offline_update_metadata_with_options(
+         metadata_bytes,
+         signature_bytes,
+         OfflineVerificationOptions {
+             requirements,
+-            trusted_keys: super::TRUSTED_UPDATE_KEYS,
++            trusted_keys: &trusted_keys,
+         },
+     )
+ }
+diff -ruN -x '*.png' -x '*.ico' -x '*.svg' -x .github -x README.md -x nskpc orig/rustdesk-master/src/update_metadata.rs out/NSKPC-Desk/src/update_metadata.rs
+--- orig/rustdesk-master/src/update_metadata.rs	2026-12-14 17:11:19.000000000 +0000
++++ out/NSKPC-Desk/src/update_metadata.rs	2026-12-15 07:08:42.235717508 +0000
+@@ -27,14 +27,18 @@
+ const SIGNATURE_SCHEMA_VERSION: u32 = 1;
+ const SIGNATURE_ALGORITHM: &str = "ed25519";
+ 
+-const TRUSTED_UPDATE_KEYS: &[TrustedUpdateKey] = &[TrustedUpdateKey {
+-    key_id: "2026-ed25519-main",
+-    algorithm: SIGNATURE_ALGORITHM,
+-    public_key: [
+-        52, 214, 32, 65, 191, 134, 137, 75, 157, 74, 67, 221, 150, 161, 118, 215, 218, 35, 236,
+-        156, 127, 120, 133, 156, 197, 141, 37, 22, 47, 106, 181, 177,
+-    ],
+-}];
++// Ключ оригинального проекта RustDesk намеренно НЕ доверяется: принимаются только
++// обновления, подписанные ключом NSKPC (см. nskpc.rs и nskpc/update_tools.py).
++fn trusted_update_keys() -> Vec<TrustedUpdateKey> {
++    crate::nskpc::update_public_key()
++        .map(|public_key| TrustedUpdateKey {
++            key_id: crate::nskpc::UPDATE_KEY_ID,
++            algorithm: SIGNATURE_ALGORITHM,
++            public_key,
++        })
++        .into_iter()
++        .collect()
++}
+ 
+ #[derive(Deserialize)]
+ struct UpdateMetadata {
+@@ -157,6 +161,7 @@
+         expected_release_id: requirements.expected_release_id,
+         artifact: requirements.artifact,
+     };
++    let trusted_keys = trusted_update_keys();
+     verify_update_metadata_with_options(
+         metadata_bytes,
+         signature_bytes,
+@@ -164,7 +169,7 @@
+             requirements: metadata_requirements,
+             expected_package_id: PUBLIC_UPDATE_PACKAGE_ID,
+             artifact_url_policy,
+-            trusted_keys: TRUSTED_UPDATE_KEYS,
++            trusted_keys: &trusted_keys,
+         },
+     )
+ }
+diff -ruN -x '*.png' -x '*.ico' -x '*.svg' -x .github -x README.md -x nskpc orig/rustdesk-master/src/updater/artifact.rs out/NSKPC-Desk/src/updater/artifact.rs
+--- orig/rustdesk-master/src/updater/artifact.rs	2026-12-14 17:11:19.000000000 +0000
++++ out/NSKPC-Desk/src/updater/artifact.rs	2026-12-15 07:08:42.241740133 +0000
+@@ -106,8 +106,11 @@
+ ) -> ResultType<VerifiedUpdateArtifact> {
+     let release_id = release_id_from_update_url(update_url)?;
+     let display_version = display_version_from_release_id(&release_id)?;
++    let Some((owner, repo)) = crate::nskpc::update_repo() else {
++        bail!("Update repository is not configured");
++    };
+     let expected_artifact_url_prefix =
+-        format!("https://github.com/rustdesk/rustdesk/releases/download/{release_id}/");
++        format!("https://github.com/{owner}/{repo}/releases/download/{release_id}/");
+     let metadata_url = format!("{expected_artifact_url_prefix}rustdesk-update.json");
+     let signature_url = format!("{metadata_url}.sig");
+     let metadata_bytes = fetch_update_sidecar_bytes(&metadata_url)?;
+@@ -177,8 +180,9 @@
+     let tag = segments.next()?;
+     let filename = segments.next()?;
+ 
+-    if owner != "rustdesk"
+-        || repo != "rustdesk"
++    let (want_owner, want_repo) = crate::nskpc::update_repo()?;
++    if owner != want_owner
++        || repo != want_repo
+         || releases != "releases"
+         || download != "download"
+         || tag.is_empty()
