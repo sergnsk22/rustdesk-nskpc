@@ -39,6 +39,8 @@ class NskpcHomeShell extends StatefulWidget {
 }
 
 class NskpcHomeShellState extends State<NskpcHomeShell> with WindowListener {
+  static bool _legacyNoticeCheckedInSession = false;
+
   final IDTextEditingController idController = IDTextEditingController();
   final TextEditingController idEditingController = TextEditingController();
   final FocusNode idFocusNode = FocusNode();
@@ -79,6 +81,7 @@ class NskpcHomeShellState extends State<NskpcHomeShell> with WindowListener {
           }
         } catch (_) {}
       }
+      await _checkLegacyMigrationNotice();
     });
 
     if (Get.isRegistered<TextEditingController>()) {
@@ -437,6 +440,87 @@ class NskpcHomeShellState extends State<NskpcHomeShell> with WindowListener {
       position: RelativeRect.fromLTRB(x, y, x, y),
       items: items,
       elevation: 8,
+    );
+  }
+
+  Future<void> _checkLegacyMigrationNotice() async {
+    if (_legacyNoticeCheckedInSession) return;
+    _legacyNoticeCheckedInSession = true;
+    try {
+      final legacyApp =
+          (await bind.mainGetCommon(key: 'nskpc-legacy-migrated')).trim();
+      if (legacyApp.isEmpty || !mounted) return;
+      await bind.mainSetCommon(key: 'nskpc-clear-legacy-migrated', value: '');
+      if (!mounted) return;
+      _showLegacyMigrationDialog(legacyApp);
+    } catch (_) {}
+  }
+
+  void _showLegacyMigrationDialog(String legacyApp) {
+    final isBlue = NskpcUiController.to.variant.value == NskpcUiVariant.blue;
+    final accent =
+        isBlue ? NskpcColors.bluePrimary : NskpcColors.purplePrimary;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded,
+                color: NskpcColors.statusConnecting, size: 24),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Обнаружена предыдущая версия',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'На этом компьютере обнаружена старая версия ($legacyApp). Ваш прежний ID автоматически перенесён в ${NskpcBrand.appTitle}.',
+                style: const TextStyle(fontSize: 13.5, height: 1.45),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: NskpcColors.statusConnecting.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: NskpcColors.statusConnecting.withOpacity(0.35),
+                  ),
+                ),
+                child: const Text(
+                  'Не запускайте старую и новую версии одновременно — из-за одинакового ID между ними возникнет конфликт подключений. Остановите или удалите старую версию.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.4,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: accent,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Понятно'),
+          ),
+        ],
+      ),
     );
   }
 
