@@ -8,6 +8,9 @@ use hbb_common::config;
 
 pub const APP_NAME: &str = "NSKPC-Remote";
 
+/// Видимое название для ярлыков на рабочем столе и в меню «Пуск».
+pub const SHORTCUT_NAME: &str = "NSKPC Доступ";
+
 // Имя не "RustDesk" => is_custom_client() == true: отключены проверка и автообновление
 // с серверов оригинального проекта, а установка идёт в каталог и службу NSKPC-Remote.
 pub fn apply() {
