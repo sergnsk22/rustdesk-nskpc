@@ -13,6 +13,7 @@ import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/page_body.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_keyboard_shortcuts_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
+import 'package:flutter_hbb/desktop/nskpc_ui/nskpc_settings_shell.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
 import 'package:flutter_hbb/mobile/widgets/dialog.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -250,7 +251,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     return children;
   }
 
-  Widget _buildBlock({required List<Widget> children}) {
+  Widget _buildBlock({required Widget child}) {
     // check both mouseMoveTime and videoConnCount
     return Obx(() {
       final videoConnBlock =
@@ -261,7 +262,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
           mask: false,
           use: canBeBlocked,
           child: preventMouseKeyBuilder(
-            child: Row(children: children),
+            child: child,
             block: videoConnBlock,
           ),
         ),
@@ -276,31 +277,32 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.background,
-      body: _buildBlock(
-        children: <Widget>[
-          SizedBox(
-            width: _kTabWidth,
-            child: Column(
-              children: [
-                _header(context),
-                Flexible(child: _listView(tabs: _settingTabs())),
-              ],
-            ),
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(
-            child: Container(
-              color: Theme.of(context).scaffoldBackgroundColor,
-              child: PageView(
-                controller: controller,
-                physics: NeverScrollableScrollPhysics(),
-                children: _children(),
-              ),
-            ),
-          )
-        ],
+    final navTabs = _settingTabs()
+        .map((t) => NskpcSettingsTabItem<SettingsTabKey>(
+              key: t.key,
+              label: t.label,
+              unselectedIcon: t.unselected,
+              selectedIcon: t.selected,
+            ))
+        .toList();
+    return NskpcSettingsShell<SettingsTabKey>(
+      tabs: navTabs,
+      selectedTab: selectedTab,
+      onSelectTab: (tabKey) {
+        if (selectedTab.value != tabKey) {
+          int index = DesktopSettingPage.tabKeys.indexOf(tabKey);
+          if (index == -1) {
+            return;
+          }
+          controller.jumpToPage(index);
+        }
+        selectedTab.value = tabKey;
+      },
+      blockWrapper: (child) => _buildBlock(child: child),
+      pageView: PageView(
+        controller: controller,
+        physics: const NeverScrollableScrollPhysics(),
+        children: _children(),
       ),
     );
   }
@@ -1891,7 +1893,7 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
             );
 
       return ListTile(
-        leading: Icon(icon, color: _accentColor),
+        leading: Icon(icon, color: Theme.of(context).colorScheme.secondary),
         title: titleWidget,
         enabled: !locked,
         onTap: onTap,
@@ -2669,33 +2671,11 @@ class _AboutState extends State<_About> {
                     translate('Website'),
                     style: linkStyle,
                   ).marginSymmetric(vertical: 4.0)),
-              Container(
-                decoration: const BoxDecoration(color: Color(0xFF2c8cff)),
-                padding:
-                    const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
-                child: SelectionArea(
-                    child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'NSKPC Доступ (NSKPC-Remote) · NSKPC (154pk.ru)\nОсновано на RustDesk, Copyright © Purslane Tech Pte. Ltd.\n$license',
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                          Text(
-                            translate('Slogan_tip'),
-                            style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white),
-                          )
-                        ],
-                      ),
-                    ),
-                  ],
-                )),
-              ).marginSymmetric(vertical: 4.0)
+              NskpcSettingsAboutBanner(
+                primaryText:
+                    'NSKPC Доступ (NSKPC-Remote) · NSKPC (154pk.ru)\nОсновано на RustDesk, Copyright © Purslane Tech Pte. Ltd.\n$license',
+                sloganText: translate('Slogan_tip'),
+              ).marginSymmetric(vertical: 8.0)
             ],
           ).marginOnly(left: _kContentHMargin)
         ]),
@@ -2713,35 +2693,10 @@ Widget _Card(
     {required String title,
     required List<Widget> children,
     List<Widget>? title_suffix}) {
-  return Row(
-    children: [
-      Flexible(
-        child: SizedBox(
-          width: _kCardFixedWidth,
-          child: Card(
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                        child: Text(
-                      translate(title),
-                      textAlign: TextAlign.start,
-                      style: const TextStyle(
-                        fontSize: _kTitleFontSize,
-                      ),
-                    )),
-                    ...?title_suffix
-                  ],
-                ).marginOnly(left: _kContentHMargin, top: 10, bottom: 10),
-                ...children
-                    .map((e) => e.marginOnly(top: 4, right: _kContentHMargin)),
-              ],
-            ).marginOnly(bottom: 10),
-          ).marginOnly(left: _kCardLeftMargin, top: 15),
-        ),
-      ),
-    ],
+  return NskpcSettingsCard(
+    title: translate(title),
+    titleSuffix: title_suffix,
+    children: children,
   );
 }
 
