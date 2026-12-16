@@ -5,14 +5,13 @@ import 'package:get/get.dart';
 import 'nskpc_theme.dart';
 import 'nskpc_ui_controller.dart';
 
-/// Логотип Варианта 1: «Основано на RustDesk», клавиши N S K P C, подпись и бейдж «20 лет!».
+/// Логотип Варианта 1: «Основано на RustDesk» и фирменный логотип NSKPC.
 class NskpcPurpleBrandHeader extends StatelessWidget {
   final VoidCallback? onTap;
   const NskpcPurpleBrandHeader({Key? key, this.onTap}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
-    const letters = ['N', 'S', 'K', 'P', 'C'];
     return MouseRegion(
       cursor: onTap != null ? SystemMouseCursors.click : MouseCursor.defer,
       child: GestureDetector(
@@ -24,96 +23,37 @@ class NskpcPurpleBrandHeader extends StatelessWidget {
               NskpcBrand.basedOnRustDesk,
               style: TextStyle(
                 fontSize: 11,
-                color: Colors.white.withOpacity(0.55),
+                color: Colors.white.withOpacity(0.62),
                 letterSpacing: 0.2,
               ),
             ),
             const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: letters
-                  .map(
-                    (ch) => Container(
-                      width: 34,
-                      height: 36,
-                      margin: const EdgeInsets.symmetric(horizontal: 3),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.white.withOpacity(0.18),
-                            Colors.white.withOpacity(0.06),
-                          ],
-                        ),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: Colors.white.withOpacity(0.35),
-                          width: 1,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.28),
-                            offset: const Offset(0, 2),
-                            blurRadius: 3,
-                          ),
-                        ],
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        ch,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          height: 1.0,
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              NskpcBrand.companySubtitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              decoration: BoxDecoration(
                 color: Colors.white,
-                fontSize: 9.2,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.45,
+                borderRadius: BorderRadius.circular(11),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.26),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 5),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: Transform.rotate(
-                  angle: -0.05,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: NskpcColors.purpleBadgeRed,
-                      borderRadius: BorderRadius.circular(4),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.22),
-                          blurRadius: 4,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: const Text(
-                      NskpcBrand.anniversaryBadge,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        height: 1.0,
-                      ),
-                    ),
+              child: Image.asset(
+                'assets/nskpc_logo.png',
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+                errorBuilder: (_, __, ___) => const Text(
+                  'NSKPC',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: NskpcColors.purpleSidebarTop,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.5,
                   ),
                 ),
               ),
@@ -125,7 +65,7 @@ class NskpcPurpleBrandHeader extends StatelessWidget {
   }
 }
 
-/// Логотип Варианта 2: синий квадрат N + NSKPC + красный бейдж 154PK.
+/// Логотип Варианта 2: синий квадрат N + NSKPC + красный бейдж ДОСТУП.
 class NskpcBlueBrandLogo extends StatelessWidget {
   final VoidCallback? onTap;
   const NskpcBlueBrandLogo({Key? key, this.onTap}) : super(key: key);
@@ -187,7 +127,7 @@ class NskpcBlueBrandLogo extends StatelessWidget {
                 borderRadius: BorderRadius.circular(4),
               ),
               child: const Text(
-                '154PK',
+                'ДОСТУП',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 11,

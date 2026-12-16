@@ -569,32 +569,16 @@ class NskpcHomeShellState extends State<NskpcHomeShell> with WindowListener {
                 style: TextStyle(fontSize: 12),
               ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 14,
-                children: [
-                  InkWell(
-                    onTap: () => openUrl(NskpcBrand.siteSupportUrl),
-                    child: const Text(
-                      NskpcBrand.siteSupportLabel,
-                      style: TextStyle(
-                        color: NskpcColors.bluePrimary,
-                        decoration: TextDecoration.underline,
-                        fontSize: 12.5,
-                      ),
-                    ),
+              InkWell(
+                onTap: () => openUrl(NskpcBrand.siteMainUrl),
+                child: const Text(
+                  NskpcBrand.siteMainLabel,
+                  style: TextStyle(
+                    color: NskpcColors.bluePrimary,
+                    decoration: TextDecoration.underline,
+                    fontSize: 12.5,
                   ),
-                  InkWell(
-                    onTap: () => openUrl(NskpcBrand.siteMainUrl),
-                    child: const Text(
-                      NskpcBrand.siteMainLabel,
-                      style: TextStyle(
-                        color: NskpcColors.bluePrimary,
-                        decoration: TextDecoration.underline,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ],
           ),
@@ -657,10 +641,6 @@ class NskpcHomeShellState extends State<NskpcHomeShell> with WindowListener {
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => openUrl(NskpcBrand.siteSupportUrl),
-            child: const Text('Открыть 154pk.ru'),
-          ),
           TextButton(
             onPressed: () => openUrl(NskpcBrand.siteMainUrl),
             child: const Text('Открыть nskpc.ru'),

@@ -23,6 +23,8 @@ import '../../models/platform_model.dart';
 import '../../common/shared_state.dart';
 import './popup_menu.dart';
 import './kb_layout_type_chooser.dart';
+import '../nskpc_ui/nskpc_theme.dart';
+import '../nskpc_ui/nskpc_ui_controller.dart';
 import 'package:flutter_hbb/utils/scale.dart';
 import 'package:flutter_hbb/common/widgets/custom_scale_base.dart';
 
@@ -325,13 +327,23 @@ class ToolbarState {
 }
 
 class _ToolbarTheme {
-  static const Color blueColor = MyTheme.button;
-  static const Color hoverBlueColor = MyTheme.accent;
-  static Color inactiveColor = Colors.grey[800]!;
-  static Color hoverInactiveColor = Colors.grey[850]!;
+  static bool get _isBlue {
+    try {
+      return NskpcUiController.to.variant.value == NskpcUiVariant.blue;
+    } catch (_) {
+      return false;
+    }
+  }
 
-  static const Color redColor = Colors.redAccent;
-  static const Color hoverRedColor = Colors.red;
+  static Color get blueColor =>
+      _isBlue ? NskpcColors.bluePrimary : NskpcColors.purplePrimary;
+  static Color get hoverBlueColor =>
+      _isBlue ? NskpcColors.bluePrimaryHover : NskpcColors.purplePrimaryHover;
+  static Color inactiveColor = const Color(0xFF3A4252);
+  static Color hoverInactiveColor = const Color(0xFF2B3240);
+
+  static const Color redColor = Color(0xFFE04F5F);
+  static const Color hoverRedColor = Color(0xFFC93B4B);
   // kMinInteractiveDimension
   static const double height = 20.0;
   static const double dividerHeight = 12.0;
@@ -860,7 +872,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     }
     if (!isWeb) toolbarItems.add(_RecordMenu());
     toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));
-    final toolbarBorderRadius = BorderRadius.all(Radius.circular(4.0));
+    final toolbarBorderRadius = BorderRadius.all(Radius.circular(10.0));
     // innerAxis: how the toolbar icons themselves flow.
     // outerAxis: how the toolbar block and the handle stack against each other
     // (perpendicular to the dock edge, so the handle hangs off the interior face).
@@ -3612,8 +3624,8 @@ class _DraggableShowHideState extends State<_DraggableShowHide> {
     final isFullscreen = stateGlobal.fullscreen;
     const double iconSize = 20;
 
-    buttonWrapper(VoidCallback? onPressed, Widget child,
-        {Color hoverColor = _ToolbarTheme.blueColor}) {
+    buttonWrapper(VoidCallback? onPressed, Widget child, {Color? hoverColor}) {
+      final resolvedHover = hoverColor ?? _ToolbarTheme.blueColor;
       final bgColor = buttonStyle.backgroundColor?.resolve({});
       return TextButton(
         onPressed: onPressed,
@@ -3621,7 +3633,7 @@ class _DraggableShowHideState extends State<_DraggableShowHide> {
         style: buttonStyle.copyWith(
           backgroundColor: MaterialStateProperty.resolveWith((states) {
             if (states.contains(MaterialState.hovered)) {
-              return (bgColor ?? hoverColor).withOpacity(0.15);
+              return (bgColor ?? resolvedHover).withOpacity(0.15);
             }
             return bgColor;
           }),

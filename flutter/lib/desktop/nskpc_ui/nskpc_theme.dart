@@ -11,9 +11,9 @@ class NskpcBrand {
   static const String licenseNotice =
       'Распространяется на условиях лицензии GNU AGPL-3.0.';
   static const String siteMainUrl = 'https://nskpc.ru';
-  static const String siteSupportUrl = 'https://154pk.ru';
+  static const String siteSupportUrl = 'https://nskpc.ru';
   static const String siteMainLabel = 'nskpc.ru';
-  static const String siteSupportLabel = '154pk.ru';
+  static const String siteSupportLabel = 'nskpc.ru';
 }
 
 class NskpcColors {

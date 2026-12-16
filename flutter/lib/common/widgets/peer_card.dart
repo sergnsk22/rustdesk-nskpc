@@ -16,6 +16,8 @@ import '../../models/platform_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 import '../../desktop/widgets/popup_menu.dart';
 import 'dart:math' as math;
+import '../../desktop/nskpc_ui/nskpc_device_covers.dart';
+import '../../desktop/nskpc_ui/nskpc_theme.dart';
 
 typedef PopupMenuEntryBuilder = Future<List<mod_menu.PopupMenuEntry<String>>>
     Function(BuildContext);
@@ -285,106 +287,196 @@ class _PeerCardState extends State<_PeerCard>
       BuildContext context, Peer peer, Rx<BoxDecoration?> deco) {
     hideUsernameOnCard ??=
         bind.mainGetBuildinOption(key: kHideUsernameOnCard) == 'Y';
-    final name = hideUsernameOnCard == true
+    final hostText = hideUsernameOnCard == true
         ? peer.hostname
         : '${peer.username}${peer.username.isNotEmpty && peer.hostname.isNotEmpty ? '@' : ''}${peer.hostname}';
+    final titleText = peer.alias.isNotEmpty
+        ? peer.alias
+        : (peer.hostname.isNotEmpty ? peer.hostname : formatID(peer.id));
+    final subtitleText =
+        hostText.isNotEmpty && hostText != titleText ? hostText : '';
+    final idText = formatID(peer.id);
+
     final child = Card(
       color: Colors.transparent,
       elevation: 0,
       margin: EdgeInsets.zero,
-      // to-do: memory leak here, more investigation needed.
-      // Continuous rebuilds of `Obx()` will cause memory leak here.
-      // The simple demo does not have this issue.
-      child: Obx(
-        () => Container(
+      child: Obx(() {
+        final _ = NskpcDeviceCovers.revision.value;
+        final cover = NskpcDeviceCovers.resolve(peer);
+        return Container(
           foregroundDecoration: deco.value,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(_cardRadius - _borderWidth),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF0A1426).withOpacity(0.18),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(_cardRadius - _borderWidth),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                Expanded(
-                  child: Container(
-                    color: str2color('${peer.id}${peer.platform}', 0x7f),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(6),
-                                child:
-                                    getPlatformImage(peer.platform, size: 60),
-                              ),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Tooltip(
-                                      message: name,
-                                      waitDuration: const Duration(seconds: 1),
-                                      child: Text(
-                                        name,
-                                        style: const TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 12),
-                                        textAlign: TextAlign.center,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (_showNote(peer))
-                                Row(
-                                  children: [
-                                    Expanded(
-                                        child: Tooltip(
-                                      message: peer.note,
-                                      waitDuration: const Duration(seconds: 1),
-                                      child: Text(
-                                        peer.note,
-                                        style: const TextStyle(
-                                            color: Colors.white38,
-                                            fontSize: 10),
-                                        textAlign: TextAlign.center,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ))
-                                  ],
-                                ),
-                            ],
-                          ).paddingOnly(top: 4.0, left: 4.0, right: 4.0),
-                        ),
-                      ],
+                Image.asset(
+                  cover.assetPath,
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.medium,
+                  errorBuilder: (_, __, ___) => Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: cover.fallbackGradient,
+                      ),
+                    ),
+                    alignment: const Alignment(0, -0.35),
+                    child: getPlatformImage(peer.platform, size: 52),
+                  ),
+                ),
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0.0, 0.42, 0.72, 1.0],
+                        colors: [
+                          Colors.transparent,
+                          Color(0x28080F1D),
+                          Color(0xC8091224),
+                          Color(0xF2070E1C),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                Container(
-                  color: Theme.of(context).colorScheme.background,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Positioned(
+                  left: 11,
+                  right: 6,
+                  bottom: 8,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Expanded(
-                          child: Row(children: [
-                        getOnline(8, peer.online),
-                        Expanded(
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Tooltip(
+                          message: subtitleText.isNotEmpty
+                              ? '$titleText ($subtitleText)'
+                              : titleText,
+                          waitDuration: const Duration(milliseconds: 800),
+                          child: Text(
+                            titleText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              height: 1.18,
+                              shadows: [
+                                Shadow(
+                                  color: Color(0x99000000),
+                                  blurRadius: 4,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (subtitleText.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1, right: 6),
+                          child: Text(
+                            subtitleText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withOpacity(0.72),
+                              fontSize: 11,
+                              height: 1.15,
+                            ),
+                          ),
+                        ),
+                      if (_showNote(peer))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1, right: 6),
+                          child: Text(
+                            peer.note,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withOpacity(0.55),
+                              fontSize: 10,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          Tooltip(
+                            message:
+                                translate(peer.online ? 'Online' : 'Offline'),
+                            child: Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: peer.online
+                                    ? NskpcColors.statusReady
+                                    : NskpcColors.statusConnecting,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: (peer.online
+                                            ? NskpcColors.statusReady
+                                            : NskpcColors.statusConnecting)
+                                        .withOpacity(0.55),
+                                    blurRadius: 4,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
                             child: Text(
-                          peer.alias.isEmpty ? formatID(peer.id) : peer.alias,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        )),
-                      ]).paddingSymmetric(vertical: 8)),
-                      checkBoxOrActionMoreLandscape(peer, isTile: false),
+                              idText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withOpacity(0.90),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                letterSpacing: 0.2,
+                              ),
+                            ),
+                          ),
+                          Theme(
+                            data: Theme.of(context).copyWith(
+                              iconTheme: const IconThemeData(
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                            ),
+                            child: checkBoxOrActionMoreLandscape(
+                              peer,
+                              isTile: false,
+                            ),
+                          ),
+                        ],
+                      ),
                     ],
-                  ).paddingSymmetric(horizontal: 12.0),
-                )
+                  ),
+                ),
               ],
             ),
           ),
-        ),
-      ),
+        );
+      }),
     );
 
     final colors = _frontN(peer.tags, 25)
@@ -1064,6 +1156,21 @@ abstract class BasePeerCard extends StatelessWidget {
   }
 
   @protected
+  MenuEntryBase<String> _deviceCoverAction(BuildContext context, Peer peer) {
+    return MenuEntryButton<String>(
+      childBuilder: (TextStyle? style) => Text(
+        'Тип устройства / обложка',
+        style: style,
+      ),
+      proc: () {
+        NskpcDeviceCovers.showPickerDialog(context, peer);
+      },
+      padding: menuPadding,
+      dismissOnClicked: true,
+    );
+  }
+
+  @protected
   Future<String> _getAlias(String id) async =>
       await bind.mainGetPeerOption(id: id, key: 'alias');
 
@@ -1088,6 +1195,9 @@ class RecentPeerCard extends BasePeerCard {
     menuItems.add(MenuEntryDivider());
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
+    }
+    if (isDesktop || isWebDesktop) {
+      menuItems.add(_deviceCoverAction(context, peer));
     }
     if (isMobile || isDesktop || isWebDesktop) {
       menuItems.add(_renameAction(peer.id));
@@ -1132,6 +1242,9 @@ class FavoritePeerCard extends BasePeerCard {
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
     }
+    if (isDesktop || isWebDesktop) {
+      menuItems.add(_deviceCoverAction(context, peer));
+    }
     if (isMobile || isDesktop || isWebDesktop) {
       menuItems.add(_renameAction(peer.id));
     }
@@ -1175,6 +1288,9 @@ class DiscoveredPeerCard extends BasePeerCard {
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
     }
+    if (isDesktop || isWebDesktop) {
+      menuItems.add(_deviceCoverAction(context, peer));
+    }
 
     if (!favs.contains(peer.id)) {
       menuItems.add(_addFavAction(peer.id));
@@ -1211,6 +1327,9 @@ class AddressBookPeerCard extends BasePeerCard {
     menuItems.add(MenuEntryDivider());
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
+    }
+    if (isDesktop || isWebDesktop) {
+      menuItems.add(_deviceCoverAction(context, peer));
     }
     if (gFFI.abModel.current.canWrite()) {
       if (isMobile || isDesktop || isWebDesktop) {
@@ -1350,6 +1469,9 @@ class MyGroupPeerCard extends BasePeerCard {
     }
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
+    }
+    if (isDesktop || isWebDesktop) {
+      menuItems.add(_deviceCoverAction(context, peer));
     }
     // menuItems.add(MenuEntryDivider());
     // menuItems.add(_renameAction(peer.id));

@@ -1,3 +1,4 @@
+import 'dart:ui' show FontFeature;
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
@@ -19,6 +20,7 @@ import 'package:flutter_hbb/models/server_model.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
+import 'nskpc_device_covers.dart';
 import 'nskpc_graphics.dart';
 import 'nskpc_home_shell.dart';
 import 'nskpc_theme.dart';
@@ -30,7 +32,7 @@ enum _BlueNavSection {
   addressBook,
 }
 
-/// Вариант 2 — «Синий» (корпоративный стиль NSKPC / 154PK).
+/// Вариант 2 — «Синий» (корпоративный стиль NSKPC).
 class NskpcBlueLayout extends StatefulWidget {
   final NskpcHomeShellState shell;
   final Widget Function(BuildContext context) helpCardsBuilder;
@@ -158,7 +160,7 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
       child: Row(
         children: [
           NskpcBlueBrandLogo(
-            onTap: () => shell.openUrl(NskpcBrand.siteSupportUrl),
+            onTap: () => shell.openUrl(NskpcBrand.siteMainUrl),
           ),
           Container(
             width: 1,
@@ -559,37 +561,44 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
       color: isDark
           ? Theme.of(context).scaffoldBackgroundColor
           : NskpcColors.blueWorkspaceBg,
-      child: Stack(
+      padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned(
-            top: 0,
-            right: 0,
-            left: 0,
-            height: 215,
-            child: NskpcBlueHeroAccent(),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildBlueConnectInput(context, isDark),
-                      const SizedBox(height: 12),
-                      _buildBlueConnectButton(context),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1F222A) : Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: isDark ? Colors.white12 : NskpcColors.blueBorder,
+              ),
+              boxShadow: isDark
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: const Color(0xFF1A3A6E).withOpacity(0.05),
+                        blurRadius: 12,
+                        offset: const Offset(0, 3),
+                      ),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 24),
+            ),
+            child: Row(
+              children: [
                 Expanded(
-                  child: _buildQuickAccessCard(context, isDark),
+                  child: _buildBlueConnectInput(context, isDark),
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 205,
+                  child: _buildBlueConnectButton(context),
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: _buildQuickAccessCard(context, isDark),
           ),
         ],
       ),
@@ -698,7 +707,7 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
   Widget _buildBlueConnectButton(BuildContext context) {
     Offset tapOffset = Offset.zero;
     return Container(
-      height: 44,
+      height: 46,
       decoration: BoxDecoration(
         color: NskpcColors.bluePrimary,
         borderRadius: BorderRadius.circular(10),
@@ -760,7 +769,7 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
                 onTap: () => shell.showConnectModeMenu(context, tapOffset),
                 child: const SizedBox(
                   width: 42,
-                  height: 44,
+                  height: 46,
                   child: Icon(
                     Icons.keyboard_arrow_down_rounded,
                     color: Colors.white,
@@ -864,7 +873,7 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
                       ),
                     );
                   }
-                  final visible = list.take(8).toList();
+                  final visible = list.take(12).toList();
                   return ListView.separated(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     itemCount: visible.length,
@@ -893,69 +902,109 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
     final displayName = peer.alias.isNotEmpty
         ? peer.alias
         : (peer.hostname.isNotEmpty ? peer.hostname : formatID(peer.id));
-    final subtitleParts = <String>[
-      formatID(peer.id),
-      if (peer.username.isNotEmpty && peer.hostname.isNotEmpty)
-        '${peer.username}@${peer.hostname}'
-      else if (peer.platform.isNotEmpty)
-        peer.platform,
-    ];
+    final hostSubtitle = peer.username.isNotEmpty && peer.hostname.isNotEmpty
+        ? '${peer.username}@${peer.hostname}'
+        : (peer.platform.isNotEmpty ? peer.platform : '');
     Offset menuOffset = Offset.zero;
 
-    return InkWell(
-      onDoubleTap: () => connectInPeerTab(context, peer, PeerTabIndex.recent),
-      onTap: () {
-        shell.idController.id = peer.id;
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        child: Row(
-          children: [
-            Tooltip(
-              message: translate(peer.online ? 'Online' : 'Offline'),
-              child: Container(
-                width: 9,
-                height: 9,
+    return Obx(() {
+      final _ = NskpcDeviceCovers.revision.value;
+      final cover = NskpcDeviceCovers.resolve(peer);
+      return InkWell(
+        onDoubleTap: () => connectInPeerTab(context, peer, PeerTabIndex.recent),
+        onTap: () {
+          shell.idController.id = peer.id;
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          child: Row(
+            children: [
+              Tooltip(
+                message: translate(peer.online ? 'Online' : 'Offline'),
+                child: Container(
+                  width: 9,
+                  height: 9,
+                  decoration: BoxDecoration(
+                    color: peer.online
+                        ? NskpcColors.statusReady
+                        : NskpcColors.statusConnecting,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Tooltip(
+                message: cover.label,
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? Colors.white.withOpacity(0.08)
+                        : NskpcColors.blueCardTint,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    cover.icon,
+                    size: 18,
+                    color: isDark ? Colors.white70 : NskpcColors.bluePrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      displayName,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? Colors.white : NskpcColors.blueTextDark,
+                      ),
+                    ),
+                    if (hostSubtitle.isNotEmpty && hostSubtitle != displayName)
+                      Text(
+                        hostSubtitle,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: isDark
+                              ? Colors.white54
+                              : NskpcColors.blueTextMuted,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
-                  color: peer.online
-                      ? NskpcColors.statusReady
-                      : NskpcColors.statusConnecting,
-                  shape: BoxShape.circle,
+                  color: isDark
+                      ? Colors.white.withOpacity(0.07)
+                      : const Color(0xFFF1F5FB),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: isDark ? Colors.white12 : NskpcColors.blueBorder,
+                  ),
+                ),
+                child: Text(
+                  formatID(peer.id),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: isDark ? Colors.white70 : NskpcColors.blueDark,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Icon(
-              Icons.desktop_windows_outlined,
-              size: 19,
-              color: isDark ? Colors.white70 : NskpcColors.blueDark,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 5,
-              child: Text(
-                displayName,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: isDark ? Colors.white : NskpcColors.blueTextDark,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 4,
-              child: Text(
-                subtitleParts.join(' · '),
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: isDark ? Colors.white54 : NskpcColors.blueTextMuted,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
+              const SizedBox(width: 8),
             Tooltip(
               message: translate(
                   isFav ? 'Remove from Favorites' : 'Add to Favorites'),
@@ -996,6 +1045,7 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
         ),
       ),
     );
+    });
   }
 
   Future<void> _showQuickPeerContextMenu(
@@ -1058,6 +1108,13 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
           padding: kDesktopMenuPadding,
           dismissOnClicked: true,
         ),
+      MenuEntryButton<String>(
+        childBuilder: (style) =>
+            Text('Тип устройства / обложка', style: style),
+        proc: () => NskpcDeviceCovers.showPickerDialog(context, peer),
+        padding: kDesktopMenuPadding,
+        dismissOnClicked: true,
+      ),
       MenuEntryButton<String>(
         childBuilder: (style) => Text(translate('Rename'), style: style),
         proc: () async {
@@ -1242,8 +1299,6 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
               ],
             );
           }),
-          _bottomLink(NskpcBrand.siteSupportLabel, NskpcBrand.siteSupportUrl),
-          _statusSeparator(isDark),
           _bottomLink(NskpcBrand.siteMainLabel, NskpcBrand.siteMainUrl),
         ],
       ),

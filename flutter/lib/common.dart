@@ -3874,7 +3874,7 @@ class _LogoState extends State<_Logo> {
           return MouseRegion(
             cursor: SystemMouseCursors.click,
             child: GestureDetector(
-              onTap: () => launchUrl(Uri.parse('https://154pk.ru')),
+              onTap: () => launchUrl(Uri.parse('https://nskpc.ru')),
               child: Container(
                 constraints: BoxConstraints(maxWidth: 300, maxHeight: 60),
                 child: image,
