@@ -18,6 +18,7 @@ import 'package:flutter_hbb/desktop/screen/desktop_terminal_screen.dart';
 import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
 import 'package:flutter_hbb/desktop/nskpc_ui/nskpc_splash.dart';
 import 'package:flutter_hbb/desktop/nskpc_ui/nskpc_theme.dart';
+import 'package:flutter_hbb/desktop/nskpc_ui/nskpc_ui_controller.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -286,6 +287,7 @@ void runMultiWindow(
 
 void runConnectionManagerScreen() async {
   await initEnv(kAppTypeConnectionManager);
+  NskpcUiController.to;
   _runApp(
     '',
     const DesktopServerPage(),

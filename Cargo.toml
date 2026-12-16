@@ -264,7 +264,7 @@ webrtc-util = { git = "https://github.com/rustdesk-org/webrtc", rev = "e4e17990e
 webrtc-sctp = { git = "https://github.com/rustdesk-org/webrtc", rev = "e4e17990ea8342192d7164d3a8cadc48ef083d5b" }
 
 [package.metadata.winres]
-LegalCopyright = "NSKPC (154pk.ru). Based on RustDesk, Copyright © Purslane Tech Pte. Ltd."
+LegalCopyright = "NSKPC (nskpc.ru). Based on RustDesk, Copyright © Purslane Tech Pte. Ltd."
 ProductName = "NSKPC-Remote"
 FileDescription = "NSKPC Доступ"
 OriginalFilename = "NSKPC-Remote.exe"

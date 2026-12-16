@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Генерация иконок и логотипа NSKPC-Remote. Запуск из корня репозитория: python3 nskpc/gen_icons.py
-Требуется: pip install pillow. Источник логотипа: nskpc/logo-source.png (баннер с сайта 154pk.ru).
+Требуется: pip install pillow. Источник логотипа: nskpc/logo-source.png (баннер с сайта nskpc.ru).
 Чтобы заменить значок на свой — положите готовый квадратный PNG 1024x1024 в nskpc/icon-source.png."""
 import os
 from PIL import Image, ImageDraw, ImageFont

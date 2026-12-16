@@ -510,7 +510,7 @@ if ($disks.Count -eq 0) {
 }
 $res.disks = $disks
 
-$res | ConvertTo-Json -Depth 5 -Compress
+$res.ram_modules = @($res.ram_modules); $res.gpus = @($res.gpus); $res.volumes = @($res.volumes); $res.disks = @($res.disks); $res | ConvertTo-Json -Depth 5 -Compress
 "#;
 
     fn run_powershell_sysinfo() -> Option<Value> {
@@ -520,7 +520,7 @@ $res | ConvertTo-Json -Depth 5 -Compress
             .collect();
         let encoded = STANDARD.encode(utf16);
 
-        let mut child = Command::new("powershell.exe")
+        let mut child = Command::new(std::env::var("SystemRoot").map(|r| std::path::PathBuf::from(r).join(r"System32\WindowsPowerShell\v1.0\powershell.exe")).ok().filter(|p| p.exists()).unwrap_or_else(|| std::path::PathBuf::from("powershell.exe")))
             .args([
                 "-NoProfile",
                 "-NonInteractive",

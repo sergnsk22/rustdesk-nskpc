@@ -641,7 +641,7 @@ impl<T: InvokeUiSession> Session<T> {
     }
 
     pub fn set_option(&self, k: String, mut v: String) {
-        if k == "nskpc-custom-req" {
+        if k == "nskpc-custom-req" { log::info!("nskpc_custom: client sending request impl_key={}", v);
             let mut misc = Misc::new();
             misc.set_back_notification(BackNotification {
                 impl_key: v,

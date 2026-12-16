@@ -335,7 +335,7 @@ jobs:
           cp -r ./rustdesk ./nskpc-dist
           pushd ./res/msi
           python preprocess.py --arp -d ../../nskpc-dist --app-name NSKPC-Remote -m "NSKPC" \
-            --custom-arp '{"Contact":{"msi":"ARPCONTACT","v":"https://154pk.ru"},"HelpLink":{"msi":"ARPHELPLINK","v":"https://154pk.ru"},"ReadMe":{"msi":"ARPREADME","v":"https://154pk.ru"}}'
+            --custom-arp '{"Contact":{"msi":"ARPCONTACT","v":"https://nskpc.ru"},"HelpLink":{"msi":"ARPHELPLINK","v":"https://nskpc.ru"},"ReadMe":{"msi":"ARPREADME","v":"https://nskpc.ru"}}'
           nuget restore msi.sln
           # В bash-шаге msbuild может не оказаться в PATH: находим его через vswhere
           if command -v msbuild >/dev/null 2>&1; then
