@@ -348,7 +348,7 @@ jobs:
           echo "Using MSBuild: $MSBUILD"
           # -p: вместо /p:, чтобы Git Bash не принял аргумент за путь
           "$MSBUILD" msi.sln -p:Configuration=Release -p:Platform=x64 -p:TargetVersion=Windows10
-          msi=$(ls ./Package/bin/*/Release/en-us/Package.msi | head -n 1)
+          msi=$(ls ./Package/bin/*/Release/*/Package.msi | head -n 1)
           popd
           mv "./res/msi/${msi#./}" "./SignOutput/NSKPC-Remote-${VERSION}-x86_64.msi"
           sha256sum ./SignOutput/NSKPC-Remote-*
