@@ -4,6 +4,7 @@ import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
 
+import 'nskpc_sysinfo.dart';
 import 'nskpc_theme.dart';
 import 'nskpc_ui_controller.dart';
 
@@ -153,8 +154,13 @@ class NskpcDeviceCovers {
     revision.value++;
   }
 
-  /// Автоматическое определение типа устройства по платформе, имени хоста и псевдониму.
+  /// Автоматическое определение типа устройства по SMBIOS (если собран снимок), ОС и имени хоста.
   static String detectKey(Peer peer) {
+    final autoChassis = NskpcSysInfoStore.getCachedChassis(peer.id);
+    if (autoChassis.isNotEmpty &&
+        all.any((c) => c.key == autoChassis)) {
+      return autoChassis;
+    }
     final platform = peer.platform.toLowerCase();
     final combined =
         '${peer.alias} ${peer.hostname} ${peer.username}'.toLowerCase();

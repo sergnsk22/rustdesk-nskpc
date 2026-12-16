@@ -1203,6 +1203,14 @@ impl InvokeUiSession for FlutterHandler {
             }
         }
     }
+
+    fn handle_nskpc_custom(&self, kind: String, payload: String) {
+        self.push_event(
+            "nskpc_custom",
+            &[("kind", &kind), ("payload", &payload)],
+            &[],
+        );
+    }
 }
 
 impl FlutterHandler {

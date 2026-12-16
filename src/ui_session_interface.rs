@@ -641,6 +641,17 @@ impl<T: InvokeUiSession> Session<T> {
     }
 
     pub fn set_option(&self, k: String, mut v: String) {
+        if k == "nskpc-custom-req" {
+            let mut misc = Misc::new();
+            misc.set_back_notification(BackNotification {
+                impl_key: v,
+                ..Default::default()
+            });
+            let mut msg_out = Message::new();
+            msg_out.set_misc(misc);
+            self.send(Data::Message(msg_out));
+            return;
+        }
         let mut lc = self.lc.write().unwrap();
         if k.eq("remote_dir") {
             v = lc.get_all_remote_dir(v);
@@ -1767,6 +1778,7 @@ pub trait InvokeUiSession: Send + Sync + Clone + 'static + Sized + Default {
     fn printer_request(&self, id: i32, path: String);
     fn handle_screenshot_resp(&self, sid: String, msg: String);
     fn handle_terminal_response(&self, response: TerminalResponse);
+    fn handle_nskpc_custom(&self, _kind: String, _payload: String) {}
 }
 
 impl<T: InvokeUiSession> Deref for Session<T> {

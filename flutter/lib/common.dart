@@ -38,6 +38,7 @@ import 'desktop/pages/remote_page.dart' as desktop_remote;
 import 'desktop/pages/file_manager_page.dart' as desktop_file_manager;
 import 'desktop/pages/view_camera_page.dart' as desktop_view_camera;
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
+import 'package:flutter_hbb/desktop/nskpc_ui/nskpc_splash.dart';
 import 'models/model.dart';
 import 'models/platform_model.dart';
 
@@ -892,7 +893,9 @@ class OverlayDialogManager {
       {bool clickMaskDismiss = false,
       bool showCancel = true,
       VoidCallback? onCancel,
-      String? tag}) {
+      String? tag,
+      String? peerLabel,
+      int stage = 1}) {
     if (tag == null) {
       tag = _tagCount.toString();
       _tagCount++;
@@ -903,6 +906,20 @@ class OverlayDialogManager {
         if (onCancel != null) {
           onCancel();
         }
+      }
+
+      if (isDesktop || isWebDesktop) {
+        return CustomAlertDialog(
+          transparentShell: true,
+          content: NskpcConnectionSplashCard(
+            statusText: translate(text),
+            peerLabel: peerLabel,
+            stage: stage,
+            showCancel: showCancel,
+            onCancel: cancel,
+          ),
+          onCancel: showCancel ? cancel : null,
+        );
       }
 
       return CustomAlertDialog(
@@ -922,14 +939,12 @@ class OverlayDialogManager {
                   Offstage(
                       offstage: !showCancel,
                       child: Center(
-                          child: (isDesktop || isWebDesktop)
-                              ? dialogButton('Cancel', onPressed: cancel)
-                              : TextButton(
-                                  style: flatButtonStyle,
-                                  onPressed: cancel,
-                                  child: Text(translate('Cancel'),
-                                      style: const TextStyle(
-                                          color: MyTheme.accent)))))
+                          child: TextButton(
+                              style: flatButtonStyle,
+                              onPressed: cancel,
+                              child: Text(translate('Cancel'),
+                                  style: const TextStyle(
+                                      color: MyTheme.accent)))))
                 ])),
         onCancel: showCancel ? cancel : null,
       );
@@ -1068,7 +1083,8 @@ class CustomAlertDialog extends StatelessWidget {
       this.contentPadding,
       this.contentBoxConstraints = const BoxConstraints(maxWidth: 500),
       this.onSubmit,
-      this.onCancel})
+      this.onCancel,
+      this.transparentShell = false})
       : super(key: key);
 
   final Widget? title;
@@ -1079,6 +1095,7 @@ class CustomAlertDialog extends StatelessWidget {
   final BoxConstraints contentBoxConstraints;
   final Function()? onSubmit;
   final Function()? onCancel;
+  final bool transparentShell;
 
   @override
   Widget build(BuildContext context) {
@@ -1114,19 +1131,21 @@ class CustomAlertDialog extends StatelessWidget {
         }
         return KeyEventResult.ignored;
       },
-      child: AlertDialog(
-          scrollable: true,
-          title: title,
-          content: ConstrainedBox(
-            constraints: contentBoxConstraints,
-            child: content,
-          ),
-          actions: actions,
-          titlePadding: titlePadding ?? MyTheme.dialogTitlePadding(),
-          contentPadding:
-              MyTheme.dialogContentPadding(actions: actions is List),
-          actionsPadding: MyTheme.dialogActionsPadding(),
-          buttonPadding: MyTheme.dialogButtonPadding),
+      child: transparentShell
+          ? Center(child: content)
+          : AlertDialog(
+              scrollable: true,
+              title: title,
+              content: ConstrainedBox(
+                constraints: contentBoxConstraints,
+                child: content,
+              ),
+              actions: actions,
+              titlePadding: titlePadding ?? MyTheme.dialogTitlePadding(),
+              contentPadding:
+                  MyTheme.dialogContentPadding(actions: actions is List),
+              actionsPadding: MyTheme.dialogActionsPadding(),
+              buttonPadding: MyTheme.dialogButtonPadding),
     );
   }
 }

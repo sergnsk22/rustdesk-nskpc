@@ -16,6 +16,7 @@ import 'package:flutter_hbb/desktop/screen/desktop_port_forward_screen.dart';
 import 'package:flutter_hbb/desktop/screen/desktop_remote_screen.dart';
 import 'package:flutter_hbb/desktop/screen/desktop_terminal_screen.dart';
 import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
+import 'package:flutter_hbb/desktop/nskpc_ui/nskpc_splash.dart';
 import 'package:flutter_hbb/desktop/nskpc_ui/nskpc_theme.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
@@ -503,7 +504,9 @@ class _AppState extends State<App> with WidgetsBindingObserver {
           darkTheme: MyTheme.darkTheme,
           themeMode: MyTheme.currentThemeMode(),
           home: isDesktop
-              ? const DesktopTabPage()
+              ? (desktopType == DesktopType.main
+                  ? const NskpcStartupSplashOverlay(child: DesktopTabPage())
+                  : const DesktopTabPage())
               : isWeb
                   ? WebHomePage()
                   : HomePage(),

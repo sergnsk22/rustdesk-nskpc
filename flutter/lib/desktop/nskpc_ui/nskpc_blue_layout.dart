@@ -21,6 +21,7 @@ import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
 import 'nskpc_device_covers.dart';
+import 'nskpc_sysinfo.dart';
 import 'nskpc_graphics.dart';
 import 'nskpc_home_shell.dart';
 import 'nskpc_theme.dart';
@@ -909,7 +910,9 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
 
     return Obx(() {
       final _ = NskpcDeviceCovers.revision.value;
+      final __ = NskpcSysInfoStore.revision.value;
       final cover = NskpcDeviceCovers.resolve(peer);
+      final sysSnap = NskpcSysInfoStore.getCached(peer.id);
       return InkWell(
         onDoubleTap: () => connectInPeerTab(context, peer, PeerTabIndex.recent),
         onTap: () {
@@ -981,7 +984,31 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
+              if (sysSnap != null && sysSnap.hasWarning) ...[
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: sysSnap.issues.join('\n'),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => NskpcSysInfoStore.showDialogForPeer(
+                      context,
+                      peerId: peer.id,
+                      title: displayName,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        sysSnap.isCritical
+                            ? Icons.error_outline_rounded
+                            : Icons.warning_amber_rounded,
+                        size: 18,
+                        color: NskpcSysInfoStore.alertColor(sysSnap.alertLevel),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 10),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -1108,6 +1135,18 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
           padding: kDesktopMenuPadding,
           dismissOnClicked: true,
         ),
+      MenuEntryButton<String>(
+        childBuilder: (style) => Text('Характеристики системы', style: style),
+        proc: () => NskpcSysInfoStore.showDialogForPeer(
+          context,
+          peerId: peer.id,
+          title: peer.alias.isNotEmpty
+              ? peer.alias
+              : (peer.hostname.isNotEmpty ? peer.hostname : formatID(peer.id)),
+        ),
+        padding: kDesktopMenuPadding,
+        dismissOnClicked: true,
+      ),
       MenuEntryButton<String>(
         childBuilder: (style) =>
             Text('Тип устройства / обложка', style: style),

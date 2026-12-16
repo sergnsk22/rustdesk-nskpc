@@ -2124,8 +2124,13 @@ impl Connection<'_> {
         }
 
         #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
-        if !platform_additions.is_empty() {
-            pi.platform_additions = serde_json::to_string(&platform_additions).unwrap_or("".into());
+        {
+            platform_additions.insert("nskpc_diag".into(), json!(true));
+            platform_additions.insert("nskpc_telemetry".into(), json!(true));
+            if !platform_additions.is_empty() {
+                pi.platform_additions =
+                    serde_json::to_string(&platform_additions).unwrap_or("".into());
+            }
         }
 
         if self.is_port_forward() {
@@ -4234,6 +4239,53 @@ impl Connection<'_> {
                         {
                             if let Some(msg) = input_service::cursor_data_message(id) {
                                 self.send((*msg).clone()).await;
+                            }
+                        }
+                    }
+                    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                    Some(misc::Union::BackNotification(bn))
+                        if bn.union.is_none() && bn.impl_key.starts_with("nskpc:") =>
+                    {
+                        if self.is_remote() {
+                            if let Some(tx) = self.inner.tx.clone() {
+                                let kind = bn.impl_key;
+                                hbb_common::tokio::spawn(async move {
+                                    let resp = match kind.as_str() {
+                                        crate::nskpc_sysinfo::KEY_SYSINFO_REQ => {
+                                            let payload = hbb_common::tokio::task::spawn_blocking(
+                                                crate::nskpc_sysinfo::collect_sysinfo_json,
+                                            )
+                                            .await
+                                            .unwrap_or_default();
+                                            Some((crate::nskpc_sysinfo::KEY_SYSINFO_RESP, payload))
+                                        }
+                                        crate::nskpc_sysinfo::KEY_TELEMETRY_REQ => {
+                                            let payload = hbb_common::tokio::task::spawn_blocking(
+                                                crate::nskpc_sysinfo::collect_telemetry_json,
+                                            )
+                                            .await
+                                            .unwrap_or_default();
+                                            Some((
+                                                crate::nskpc_sysinfo::KEY_TELEMETRY_RESP,
+                                                payload,
+                                            ))
+                                        }
+                                        _ => None,
+                                    };
+                                    if let Some((resp_key, payload)) = resp {
+                                        if !payload.is_empty() {
+                                            let mut misc = Misc::new();
+                                            misc.set_back_notification(BackNotification {
+                                                impl_key: resp_key.to_owned(),
+                                                details: payload,
+                                                ..Default::default()
+                                            });
+                                            let mut msg_out = Message::new();
+                                            msg_out.set_misc(misc);
+                                            tx.send((Instant::now(), Arc::new(msg_out))).ok();
+                                        }
+                                    }
+                                });
                             }
                         }
                     }

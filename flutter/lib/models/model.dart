@@ -43,6 +43,8 @@ import '../utils/image.dart' as img;
 import '../common/widgets/dialog.dart';
 import 'input_model.dart';
 import 'platform_model.dart';
+import '../desktop/nskpc_ui/nskpc_splash.dart';
+import '../desktop/nskpc_ui/nskpc_sysinfo.dart';
 import 'package:flutter_hbb/utils/scale.dart';
 
 import 'package:flutter_hbb/generated_bridge.dart'
@@ -476,6 +478,14 @@ class FfiModel with ChangeNotifier {
         final action = evt['action'];
         if (action is String) {
           parent.target?.shortcutModel.onTriggered(action);
+        }
+      } else if (name == 'nskpc_custom') {
+        final kind = evt['kind']?.toString() ?? '';
+        final payload = evt['payload']?.toString() ?? '';
+        if (kind == 'nskpc:sysinfo' && payload.isNotEmpty) {
+          NskpcSysInfoStore.saveFromSession(peerId, payload);
+        } else if (kind == 'nskpc:telemetry' && payload.isNotEmpty) {
+          NskpcSysInfoStore.updateTelemetry(peerId, payload);
         }
       } else {
         debugPrint('Event is not handled in the fixed branch: $name');
@@ -1124,8 +1134,15 @@ class FfiModel with ChangeNotifier {
     bind.sessionReconnect(sessionId: sessionId, forceRelay: forceRelay);
     clearPermissions();
     dialogManager.dismissAll();
-    dialogManager.showLoading(translate('Connecting...'),
-        onCancel: closeConnection);
+    final label = _pi.hostname.isNotEmpty
+        ? _pi.hostname
+        : (parent.target?.id ?? '');
+    dialogManager.showLoading(
+      translate('Connecting...'),
+      peerLabel: label.isNotEmpty ? label : null,
+      stage: 1,
+      onCancel: closeConnection,
+    );
   }
 
   Future<void> showRelayHintDialog(
@@ -1192,14 +1209,29 @@ class FfiModel with ChangeNotifier {
     if (waitForFirstImage.isFalse) return;
     // A second show under the same tag would orphan the first overlay: no dismiss can reach it.
     clearWaitingForImage(dialogManager, sessionId);
+    final peerLabel = _pi.hostname.isNotEmpty
+        ? _pi.hostname
+        : (parent.target?.id ?? '');
     dialogManager.show(
-      (setState, close, context) => CustomAlertDialog(
-          title: null,
-          content: SelectionArea(child: msgboxContent(type, title, text)),
-          actions: [
-            dialogButton("Cancel", onPressed: onClose, isOutline: true)
-          ],
-          onCancel: onClose),
+      (setState, close, context) => (isDesktop || isWebDesktop)
+          ? CustomAlertDialog(
+              transparentShell: true,
+              content: NskpcConnectionSplashCard(
+                statusText: translate(text),
+                peerLabel: peerLabel.isNotEmpty ? peerLabel : null,
+                stage: 2,
+                showCancel: true,
+                onCancel: onClose,
+              ),
+              onCancel: onClose,
+            )
+          : CustomAlertDialog(
+              title: null,
+              content: SelectionArea(child: msgboxContent(type, title, text)),
+              actions: [
+                dialogButton("Cancel", onPressed: onClose, isOutline: true)
+              ],
+              onCancel: onClose),
       tag: '$sessionId-waiting-for-image',
     );
     waitForImageDialogShow.value = true;
@@ -1489,6 +1521,11 @@ class FfiModel with ChangeNotifier {
     }
 
     _pi.isSet.value = true;
+    if (!isCache &&
+        connType == ConnType.defaultConn &&
+        _pi.supportsNskpcDiag) {
+      NskpcSysInfoStore.requestSysInfo(sessionId, peerId);
+    }
     stateGlobal.resetLastResolutionGroupValues(peerId);
 
     if (isDesktop || isWebDesktop) {
@@ -4560,6 +4597,9 @@ class PeerInfo with ChangeNotifier {
       platformAdditions[kPlatformAdditionsIddImpl] == 'rustdesk_idd';
   bool get isAmyuniIdd =>
       platformAdditions[kPlatformAdditionsIddImpl] == 'amyuni_idd';
+  bool get supportsNskpcDiag => platformAdditions['nskpc_diag'] == true;
+  bool get supportsNskpcTelemetry =>
+      platformAdditions['nskpc_telemetry'] == true;
 
   Display? tryGetDisplay({int? display}) {
     if (displays.isEmpty) {

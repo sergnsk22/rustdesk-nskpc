@@ -2645,6 +2645,11 @@ impl<T: InvokeUiSession> Remote<T> {
     }
 
     async fn handle_back_notification(&mut self, notification: BackNotification) -> bool {
+        if notification.union.is_none() && notification.impl_key.starts_with("nskpc:") {
+            self.handler
+                .handle_nskpc_custom(notification.impl_key, notification.details);
+            return true;
+        }
         match notification.union {
             Some(back_notification::Union::BlockInputState(state)) => {
                 self.handle_back_msg_block_input(

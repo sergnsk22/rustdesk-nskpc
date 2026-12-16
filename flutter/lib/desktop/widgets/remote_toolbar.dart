@@ -24,6 +24,7 @@ import '../../common/shared_state.dart';
 import './popup_menu.dart';
 import './kb_layout_type_chooser.dart';
 import '../nskpc_ui/nskpc_theme.dart';
+import '../nskpc_ui/nskpc_sysinfo.dart';
 import '../nskpc_ui/nskpc_ui_controller.dart';
 import 'package:flutter_hbb/utils/scale.dart';
 import 'package:flutter_hbb/common/widgets/custom_scale_base.dart';
@@ -871,6 +872,17 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
     }
     if (!isWeb) toolbarItems.add(_RecordMenu());
+    if (!isWeb && widget.ffi.connType == ConnType.defaultConn) {
+      toolbarItems.add(_NskpcTelemetryPill(
+        id: widget.id,
+        ffi: widget.ffi,
+        isHorizontal: isHorizontal,
+      ));
+      toolbarItems.add(_NskpcSysInfoButton(
+        id: widget.id,
+        ffi: widget.ffi,
+      ));
+    }
     toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));
     final toolbarBorderRadius = BorderRadius.all(Radius.circular(10.0));
     // innerAxis: how the toolbar icons themselves flow.
@@ -3876,6 +3888,277 @@ class _MinimizedMonitorSwitchButton extends StatelessWidget {
             ],
           ),
         ),
+      );
+    });
+  }
+}
+
+class _NskpcTelemetryPill extends StatefulWidget {
+  final String id;
+  final FFI ffi;
+  final bool isHorizontal;
+
+  const _NskpcTelemetryPill({
+    Key? key,
+    required this.id,
+    required this.ffi,
+    required this.isHorizontal,
+  }) : super(key: key);
+
+  @override
+  State<_NskpcTelemetryPill> createState() => _NskpcTelemetryPillState();
+}
+
+class _NskpcTelemetryPillState extends State<_NskpcTelemetryPill> {
+  Timer? _timer;
+  Worker? _piWorker;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncPolling();
+    _piWorker = ever<bool>(widget.ffi.ffiModel.pi.isSet, (_) {
+      _syncPolling();
+    });
+  }
+
+  void _syncPolling() {
+    final pi = widget.ffi.ffiModel.pi;
+    if (pi.isSet.value && pi.supportsNskpcTelemetry) {
+      if (_timer == null) {
+        NskpcSysInfoStore.requestTelemetry(widget.ffi.sessionId);
+        _timer = Timer.periodic(const Duration(seconds: 2), (_) {
+          if (!mounted) return;
+          if (!widget.ffi.ffiModel.pi.supportsNskpcTelemetry) return;
+          NskpcSysInfoStore.requestTelemetry(widget.ffi.sessionId);
+        });
+      }
+    } else {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _piWorker?.dispose();
+    _timer?.cancel();
+    NskpcSysInfoStore.clearTelemetry(widget.id);
+    super.dispose();
+  }
+
+  Color _meterColor(int pct) {
+    if (pct >= 90) return NskpcColors.statusError;
+    if (pct >= 75) return NskpcColors.statusConnecting;
+    return NskpcColors.statusReady;
+  }
+
+  Widget _miniBar(String label, int pct, bool isDark) {
+    final c = _meterColor(pct);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 8.5,
+                fontWeight: FontWeight.w700,
+                height: 1.0,
+                color: isDark ? Colors.white60 : const Color(0xFF5A6475),
+              ),
+            ),
+            const SizedBox(width: 3),
+            Text(
+              '$pct%',
+              style: TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                height: 1.0,
+                color: c,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 3),
+        SizedBox(
+          width: 36,
+          height: 4,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: LinearProgressIndicator(
+              value: pct / 100.0,
+              backgroundColor:
+                  isDark ? Colors.white12 : const Color(0xFFDDE3EE),
+              valueColor: AlwaysStoppedAnimation<Color>(c),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pi = widget.ffi.ffiModel.pi;
+    final sampleRx = NskpcSysInfoStore.telemetryFor(widget.id);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Obx(() {
+      if (!pi.isSet.value || !pi.supportsNskpcTelemetry) {
+        return const Offstage();
+      }
+      final sample = sampleRx.value;
+      final cpu = sample?.cpu ?? 0;
+      final ram = sample?.ram ?? 0;
+      final hdd = sample?.hdd ?? 0;
+      final ramDetail = (sample != null && sample.ramTotalMb > 0)
+          ? ' (${(sample.ramUsedMb / 1024).toStringAsFixed(1)} / ${(sample.ramTotalMb / 1024).toStringAsFixed(1)} ГБ)'
+          : '';
+      final tip =
+          'ЦП: $cpu% · ОЗУ: $ram%$ramDetail · Диск: $hdd%\nНажмите, чтобы открыть «О системе»';
+
+      return Tooltip(
+        message: tip,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(_ToolbarTheme.iconRadius),
+          onTap: () => NskpcSysInfoStore.showDialogForPeer(
+            context,
+            peerId: widget.id,
+            title: pi.hostname,
+            activeSessionId: widget.ffi.sessionId,
+            canRefresh: pi.supportsNskpcDiag,
+          ),
+          child: Container(
+            margin: EdgeInsets.symmetric(
+              horizontal: _ToolbarTheme.buttonHMargin + 1,
+              vertical: _ToolbarTheme.buttonVMargin,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? Colors.white.withOpacity(0.07)
+                  : const Color(0xFFF2F5FA),
+              borderRadius: BorderRadius.circular(_ToolbarTheme.iconRadius),
+              border: Border.all(
+                color: isDark ? Colors.white12 : const Color(0xFFD8E1EE),
+              ),
+            ),
+            child: widget.isHorizontal
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _miniBar('CPU', cpu, isDark),
+                      const SizedBox(width: 7),
+                      _miniBar('RAM', ram, isDark),
+                      const SizedBox(width: 7),
+                      _miniBar('HDD', hdd, isDark),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _miniBar('CPU', cpu, isDark),
+                      const SizedBox(height: 5),
+                      _miniBar('RAM', ram, isDark),
+                      const SizedBox(height: 5),
+                      _miniBar('HDD', hdd, isDark),
+                    ],
+                  ),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class _NskpcSysInfoButton extends StatelessWidget {
+  final String id;
+  final FFI ffi;
+
+  const _NskpcSysInfoButton({
+    Key? key,
+    required this.id,
+    required this.ffi,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final pi = ffi.ffiModel.pi;
+    return Obx(() {
+      if (!pi.isSet.value || !pi.supportsNskpcDiag) {
+        return const Offstage();
+      }
+      final _ = NskpcSysInfoStore.revision.value;
+      final snap = NskpcSysInfoStore.getCached(id);
+      final hasAlert = snap?.hasWarning == true;
+      final isCritical = snap?.isCritical == true;
+      final tip = hasAlert
+          ? 'О системе — ${snap!.issues.first}'
+          : 'О системе (характеристики и SMART)';
+
+      return _IconMenuButton(
+        icon: SizedBox(
+          width: _ToolbarTheme.buttonSize,
+          height: _ToolbarTheme.buttonSize,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              const Icon(
+                Icons.info_outline_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+              if (hasAlert)
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: isCritical
+                          ? const Color(0xFFFFD54F)
+                          : const Color(0xFFFFE082),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isCritical
+                            ? _ToolbarTheme.redColor
+                            : NskpcColors.statusConnecting,
+                        width: 1.2,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        tooltip: tip,
+        onPressed: () {
+          if (snap == null) {
+            NskpcSysInfoStore.requestSysInfo(ffi.sessionId, id);
+          }
+          NskpcSysInfoStore.showDialogForPeer(
+            context,
+            peerId: id,
+            title: pi.hostname,
+            activeSessionId: ffi.sessionId,
+            canRefresh: true,
+          );
+        },
+        color: isCritical
+            ? _ToolbarTheme.redColor
+            : (hasAlert
+                ? NskpcColors.statusConnecting
+                : _ToolbarTheme.blueColor),
+        hoverColor: isCritical
+            ? _ToolbarTheme.hoverRedColor
+            : (hasAlert
+                ? const Color(0xFFD96F24)
+                : _ToolbarTheme.hoverBlueColor),
       );
     });
   }

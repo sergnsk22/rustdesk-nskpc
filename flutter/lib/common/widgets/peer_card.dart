@@ -17,6 +17,7 @@ import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 import '../../desktop/widgets/popup_menu.dart';
 import 'dart:math' as math;
 import '../../desktop/nskpc_ui/nskpc_device_covers.dart';
+import '../../desktop/nskpc_ui/nskpc_sysinfo.dart';
 import '../../desktop/nskpc_ui/nskpc_theme.dart';
 
 typedef PopupMenuEntryBuilder = Future<List<mod_menu.PopupMenuEntry<String>>>
@@ -303,7 +304,9 @@ class _PeerCardState extends State<_PeerCard>
       margin: EdgeInsets.zero,
       child: Obx(() {
         final _ = NskpcDeviceCovers.revision.value;
+        final __ = NskpcSysInfoStore.revision.value;
         final cover = NskpcDeviceCovers.resolve(peer);
+        final sysSnap = NskpcSysInfoStore.getCached(peer.id);
         return Container(
           foregroundDecoration: deco.value,
           decoration: BoxDecoration(
@@ -354,6 +357,59 @@ class _PeerCardState extends State<_PeerCard>
                     ),
                   ),
                 ),
+                if (sysSnap != null && sysSnap.hasWarning)
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: Tooltip(
+                      message: sysSnap.issues.join('\n'),
+                      child: GestureDetector(
+                        onTap: () => NskpcSysInfoStore.showDialogForPeer(
+                          context,
+                          peerId: peer.id,
+                          title: titleText,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: NskpcSysInfoStore.alertColor(
+                                    sysSnap.alertLevel)
+                                .withOpacity(0.92),
+                            borderRadius: BorderRadius.circular(6),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.35),
+                                blurRadius: 4,
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                sysSnap.isCritical
+                                    ? Icons.error_outline_rounded
+                                    : Icons.warning_amber_rounded,
+                                color: Colors.white,
+                                size: 12,
+                              ),
+                              const SizedBox(width: 3),
+                              const Text(
+                                'Диск',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.0,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 Positioned(
                   left: 11,
                   right: 6,
@@ -1171,6 +1227,28 @@ abstract class BasePeerCard extends StatelessWidget {
   }
 
   @protected
+  MenuEntryBase<String> _sysInfoAction(BuildContext context, Peer peer) {
+    return MenuEntryButton<String>(
+      childBuilder: (TextStyle? style) => Text(
+        'Характеристики системы',
+        style: style,
+      ),
+      proc: () {
+        final name = peer.alias.isNotEmpty
+            ? peer.alias
+            : (peer.hostname.isNotEmpty ? peer.hostname : formatID(peer.id));
+        NskpcSysInfoStore.showDialogForPeer(
+          context,
+          peerId: peer.id,
+          title: name,
+        );
+      },
+      padding: menuPadding,
+      dismissOnClicked: true,
+    );
+  }
+
+  @protected
   Future<String> _getAlias(String id) async =>
       await bind.mainGetPeerOption(id: id, key: 'alias');
 
@@ -1197,6 +1275,7 @@ class RecentPeerCard extends BasePeerCard {
       menuItems.add(_createShortCutAction(peer.id));
     }
     if (isDesktop || isWebDesktop) {
+      menuItems.add(_sysInfoAction(context, peer));
       menuItems.add(_deviceCoverAction(context, peer));
     }
     if (isMobile || isDesktop || isWebDesktop) {
@@ -1243,6 +1322,7 @@ class FavoritePeerCard extends BasePeerCard {
       menuItems.add(_createShortCutAction(peer.id));
     }
     if (isDesktop || isWebDesktop) {
+      menuItems.add(_sysInfoAction(context, peer));
       menuItems.add(_deviceCoverAction(context, peer));
     }
     if (isMobile || isDesktop || isWebDesktop) {
@@ -1289,6 +1369,7 @@ class DiscoveredPeerCard extends BasePeerCard {
       menuItems.add(_createShortCutAction(peer.id));
     }
     if (isDesktop || isWebDesktop) {
+      menuItems.add(_sysInfoAction(context, peer));
       menuItems.add(_deviceCoverAction(context, peer));
     }
 
@@ -1329,6 +1410,7 @@ class AddressBookPeerCard extends BasePeerCard {
       menuItems.add(_createShortCutAction(peer.id));
     }
     if (isDesktop || isWebDesktop) {
+      menuItems.add(_sysInfoAction(context, peer));
       menuItems.add(_deviceCoverAction(context, peer));
     }
     if (gFFI.abModel.current.canWrite()) {
@@ -1471,6 +1553,7 @@ class MyGroupPeerCard extends BasePeerCard {
       menuItems.add(_createShortCutAction(peer.id));
     }
     if (isDesktop || isWebDesktop) {
+      menuItems.add(_sysInfoAction(context, peer));
       menuItems.add(_deviceCoverAction(context, peer));
     }
     // menuItems.add(MenuEntryDivider());
