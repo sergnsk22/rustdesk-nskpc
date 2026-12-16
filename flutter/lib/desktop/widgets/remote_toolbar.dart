@@ -851,6 +851,9 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
             'Y') {
       toolbarItems.add(_KeyboardMenu(id: widget.id, ffi: widget.ffi));
     }
+    if (widget.ffi.connType == ConnType.defaultConn) {
+      toolbarItems.add(_MuteMenu(ffi: widget.ffi));
+    }
     toolbarItems.add(_ChatMenu(id: widget.id, ffi: widget.ffi));
     if (!isWeb) {
       toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
@@ -2973,6 +2976,46 @@ class _VoiceCallMenu extends StatelessWidget {
       onPressed: () => bind.sessionCloseVoiceCall(sessionId: ffi.sessionId),
       color: _ToolbarTheme.redColor,
       hoverColor: _ToolbarTheme.hoverRedColor,
+    );
+  }
+}
+
+// NSKPC: отдельная кнопка включения/выключения звука на верхней панели.
+class _MuteMenu extends StatefulWidget {
+  final FFI ffi;
+  const _MuteMenu({Key? key, required this.ffi}) : super(key: key);
+
+  @override
+  State<_MuteMenu> createState() => _MuteMenuState();
+}
+
+class _MuteMenuState extends State<_MuteMenu> {
+  static const String _option = 'disable-audio';
+
+  @override
+  Widget build(BuildContext context) {
+    final ffiModel = Provider.of<FfiModel>(context);
+    if (ffiModel.permissions['audio'] == false) return Offstage();
+    final muted = bind.sessionGetToggleOptionSync(
+        sessionId: widget.ffi.sessionId, arg: _option);
+    return _IconMenuButton(
+      icon: SizedBox(
+        width: _ToolbarTheme.buttonSize,
+        height: _ToolbarTheme.buttonSize,
+        child: Center(
+          child: Icon(muted ? Icons.volume_off : Icons.volume_up,
+              color: Colors.white, size: 22),
+        ),
+      ),
+      tooltip: muted ? 'Unmute' : 'Mute',
+      onPressed: () async {
+        await bind.sessionToggleOption(
+            sessionId: widget.ffi.sessionId, value: _option);
+        if (mounted) setState(() {});
+      },
+      color: muted ? _ToolbarTheme.redColor : _ToolbarTheme.blueColor,
+      hoverColor:
+          muted ? _ToolbarTheme.hoverRedColor : _ToolbarTheme.hoverBlueColor,
     );
   }
 }

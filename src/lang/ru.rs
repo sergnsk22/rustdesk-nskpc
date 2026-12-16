@@ -47,6 +47,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Slogan_tip", "Сделано с душой в этом безумном мире!"),
         ("Privacy Statement", "Заявление о конфиденциальности"),
         ("Mute", "Отключить звук"),
+        ("Unmute", "Включить звук"),
         ("Build Date", "Дата сборки"),
         ("Version", "Версия"),
         ("Home", "Главная"),
