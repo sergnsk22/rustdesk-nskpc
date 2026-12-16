@@ -884,3 +884,681 @@ class _NskpcCircuitBackdropPainter extends CustomPainter {
   bool shouldRepaint(covariant _NskpcCircuitBackdropPainter old) =>
       old.progress != progress || old.accentColor != accentColor;
 }
+
+/// Современная карточка ввода пароля / логина ОС в фирменном стиле NSKPC Доступ.
+class NskpcPasswordDialogCard extends StatefulWidget {
+  final TextEditingController? osUsernameController;
+  final TextEditingController? osPasswordController;
+  final TextEditingController? passwordController;
+  final String? osAccountDescTip;
+  final String? passwordDescTip;
+  final RxString? usernameError;
+  final RxString? passwordError;
+  final bool rememberPassword;
+  final ValueChanged<bool> onRememberChanged;
+  final VoidCallback onSubmit;
+  final VoidCallback onCancel;
+
+  const NskpcPasswordDialogCard({
+    Key? key,
+    this.osUsernameController,
+    this.osPasswordController,
+    this.passwordController,
+    this.osAccountDescTip,
+    this.passwordDescTip,
+    this.usernameError,
+    this.passwordError,
+    required this.rememberPassword,
+    required this.onRememberChanged,
+    required this.onSubmit,
+    required this.onCancel,
+  }) : super(key: key);
+
+  @override
+  State<NskpcPasswordDialogCard> createState() =>
+      _NskpcPasswordDialogCardState();
+}
+
+class _NskpcPasswordDialogCardState extends State<NskpcPasswordDialogCard> {
+  bool _passVisible = false;
+  bool _osPassVisible = false;
+  late bool _remember;
+  final FocusNode _userFocus = FocusNode();
+  final FocusNode _osPassFocus = FocusNode();
+  final FocusNode _passFocus = FocusNode();
+  Timer? _focusTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _remember = widget.rememberPassword;
+    _focusTimer = Timer(const Duration(milliseconds: 60), () {
+      if (!mounted) return;
+      if (widget.osUsernameController != null) {
+        _userFocus.requestFocus();
+      } else if (widget.passwordController != null) {
+        _passFocus.requestFocus();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _focusTimer?.cancel();
+    _userFocus.dispose();
+    _osPassFocus.dispose();
+    _passFocus.dispose();
+    super.dispose();
+  }
+
+  InputDecoration _fieldDecoration({
+    required String hint,
+    required IconData prefix,
+    required Color accent,
+    required bool isDark,
+    Widget? suffix,
+  }) {
+    return InputDecoration(
+      isDense: true,
+      filled: true,
+      fillColor: isDark
+          ? Colors.white.withOpacity(0.06)
+          : const Color(0xFFF3F6FB),
+      hintText: hint,
+      hintStyle: TextStyle(
+        fontSize: 13.5,
+        color: isDark ? Colors.white38 : const Color(0xFF8B97AA),
+      ),
+      prefixIcon: Icon(
+        prefix,
+        size: 19,
+        color: isDark ? Colors.white60 : accent.withOpacity(0.85),
+      ),
+      suffixIcon: suffix,
+      contentPadding:
+          const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(11),
+        borderSide: BorderSide(
+          color: isDark ? Colors.white12 : const Color(0xFFD5DFEE),
+          width: 1.1,
+        ),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(11),
+        borderSide: BorderSide(
+          color: accent,
+          width: 1.7,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isBlue = _isNskpcBlueVariant();
+
+    final accent =
+        isBlue ? NskpcColors.bluePrimary : NskpcColors.purplePrimary;
+    final accentHover =
+        isBlue ? NskpcColors.bluePrimaryHover : NskpcColors.purplePrimaryHover;
+    final accentBright =
+        isBlue ? const Color(0xFF4C8DFF) : NskpcColors.purpleAccentLight;
+    final cardTop = isDark
+        ? (isBlue ? const Color(0xFF14213A) : const Color(0xFF211C3B))
+        : Colors.white;
+    final cardBot = isDark
+        ? (isBlue ? const Color(0xFF0E172A) : const Color(0xFF17132B))
+        : (isBlue ? const Color(0xFFF6F9FE) : const Color(0xFFF8F6FD));
+    final borderColor = isDark
+        ? accentBright.withOpacity(0.32)
+        : accent.withOpacity(0.18);
+    final titleColor = isDark ? Colors.white : const Color(0xFF162135);
+    final mutedColor = isDark ? Colors.white60 : const Color(0xFF5D6B82);
+
+    final subtitle = widget.osUsernameController != null &&
+            widget.passwordController == null
+        ? (widget.osAccountDescTip ?? '')
+        : (widget.passwordDescTip ?? 'Подтвердите пароль ${NskpcBrand.appTitle}');
+
+    return Material(
+      color: Colors.transparent,
+      child: SingleChildScrollView(
+        child: Container(
+          width: 392,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [cardTop, cardBot],
+            ),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: borderColor, width: 1.2),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(isDark ? 0.52 : 0.16),
+                blurRadius: 28,
+                offset: const Offset(0, 12),
+              ),
+              BoxShadow(
+                color: accent.withOpacity(isDark ? 0.18 : 0.08),
+                blurRadius: 18,
+                spreadRadius: -2,
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(17),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  height: 3.5,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [accent, accentBright, accent],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [accentBright, accent],
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: accent.withOpacity(0.32),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.lock_outline_rounded,
+                              color: Colors.white,
+                              size: 21,
+                            ),
+                          ),
+                          const SizedBox(width: 13),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  translate('Password Required'),
+                                  style: TextStyle(
+                                    fontSize: 16.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: titleColor,
+                                    height: 1.2,
+                                  ),
+                                ),
+                                if (subtitle.isNotEmpty) ...[
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    subtitle,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: mutedColor,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      if (widget.osUsernameController != null &&
+                          widget.osPasswordController != null) ...[
+                        if (widget.passwordController != null &&
+                            widget.osAccountDescTip != null &&
+                            widget.osAccountDescTip!.isNotEmpty) ...[
+                          Text(
+                            widget.osAccountDescTip!,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: mutedColor,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                        ],
+                        TextField(
+                          controller: widget.osUsernameController,
+                          focusNode: _userFocus,
+                          style: TextStyle(fontSize: 14, color: titleColor),
+                          decoration: _fieldDecoration(
+                            hint: translate('Username'),
+                            prefix: Icons.person_outline_rounded,
+                            accent: accent,
+                            isDark: isDark,
+                          ),
+                        ).workaroundFreezeLinuxMint(),
+                        if (widget.usernameError != null)
+                          Obx(() {
+                            final err = widget.usernameError!.value;
+                            if (err.isEmpty) return const SizedBox.shrink();
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 5, left: 4),
+                              child: Text(
+                                err,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: NskpcColors.statusError,
+                                ),
+                              ),
+                            );
+                          }),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: widget.osPasswordController,
+                          focusNode: _osPassFocus,
+                          obscureText: !_osPassVisible,
+                          style: TextStyle(fontSize: 14, color: titleColor),
+                          decoration: _fieldDecoration(
+                            hint: translate('Enter your password'),
+                            prefix: Icons.vpn_key_outlined,
+                            accent: accent,
+                            isDark: isDark,
+                            suffix: IconButton(
+                              splashRadius: 16,
+                              icon: Icon(
+                                _osPassVisible
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                                size: 19,
+                                color: mutedColor,
+                              ),
+                              onPressed: () => setState(
+                                  () => _osPassVisible = !_osPassVisible),
+                            ),
+                          ),
+                        ).workaroundFreezeLinuxMint(),
+                        if (widget.passwordController != null)
+                          const SizedBox(height: 14),
+                      ],
+                      if (widget.passwordController != null) ...[
+                        TextField(
+                          controller: widget.passwordController,
+                          focusNode: _passFocus,
+                          obscureText: !_passVisible,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w500,
+                            color: titleColor,
+                          ),
+                          decoration: _fieldDecoration(
+                            hint: translate('Enter your password'),
+                            prefix: Icons.key_rounded,
+                            accent: accent,
+                            isDark: isDark,
+                            suffix: IconButton(
+                              splashRadius: 16,
+                              icon: Icon(
+                                _passVisible
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                                size: 19,
+                                color: _passVisible ? accent : mutedColor,
+                              ),
+                              onPressed: () =>
+                                  setState(() => _passVisible = !_passVisible),
+                            ),
+                          ),
+                        ).workaroundFreezeLinuxMint(),
+                        if (widget.passwordError != null)
+                          Obx(() {
+                            final err = widget.passwordError!.value;
+                            if (err.isEmpty) return const SizedBox.shrink();
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 5, left: 4),
+                              child: Text(
+                                err,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: NskpcColors.statusError,
+                                ),
+                              ),
+                            );
+                          }),
+                        const SizedBox(height: 10),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () {
+                            final next = !_remember;
+                            setState(() => _remember = next);
+                            widget.onRememberChanged(next);
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 4, horizontal: 2),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: Checkbox(
+                                    value: _remember,
+                                    activeColor: accent,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    side: BorderSide(
+                                      color: isDark
+                                          ? Colors.white38
+                                          : const Color(0xFF94A3B8),
+                                      width: 1.4,
+                                    ),
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    onChanged: (v) {
+                                      if (v == null) return;
+                                      setState(() => _remember = v);
+                                      widget.onRememberChanged(v);
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 9),
+                                Text(
+                                  translate('Remember password'),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    color: isDark
+                                        ? Colors.white70
+                                        : const Color(0xFF344054),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SizedBox(
+                              height: 38,
+                              child: OutlinedButton(
+                                onPressed: widget.onCancel,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor:
+                                      isDark ? Colors.white70 : titleColor,
+                                  backgroundColor: isDark
+                                      ? Colors.white.withOpacity(0.05)
+                                      : Colors.white,
+                                  side: BorderSide(
+                                    color: isDark
+                                        ? Colors.white24
+                                        : const Color(0xFFCBD5E1),
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                child: Text(
+                                  translate('Cancel'),
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: SizedBox(
+                              height: 38,
+                              child: ElevatedButton.icon(
+                                onPressed: widget.onSubmit,
+                                icon: const Icon(Icons.login_rounded, size: 17),
+                                label: Text(
+                                  translate('Connect'),
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  elevation: 0,
+                                  backgroundColor: accent,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ).copyWith(
+                                  backgroundColor:
+                                      MaterialStateProperty.resolveWith(
+                                    (states) =>
+                                        states.contains(MaterialState.hovered)
+                                            ? accentHover
+                                            : accent,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Карточка ошибки пароля в том же стиле NSKPC Доступ.
+class NskpcWrongPasswordCard extends StatelessWidget {
+  final String title;
+  final String message;
+  final VoidCallback onCancel;
+  final VoidCallback onRetry;
+
+  const NskpcWrongPasswordCard({
+    Key? key,
+    required this.title,
+    required this.message,
+    required this.onCancel,
+    required this.onRetry,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isBlue = _isNskpcBlueVariant();
+    final accent =
+        isBlue ? NskpcColors.bluePrimary : NskpcColors.purplePrimary;
+    final accentHover =
+        isBlue ? NskpcColors.bluePrimaryHover : NskpcColors.purplePrimaryHover;
+    final cardTop = isDark
+        ? (isBlue ? const Color(0xFF14213A) : const Color(0xFF211C3B))
+        : Colors.white;
+    final cardBot = isDark
+        ? (isBlue ? const Color(0xFF0E172A) : const Color(0xFF17132B))
+        : (isBlue ? const Color(0xFFF6F9FE) : const Color(0xFFF8F6FD));
+    final titleColor = isDark ? Colors.white : const Color(0xFF162135);
+    final mutedColor = isDark ? Colors.white70 : const Color(0xFF5D6B82);
+
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        width: 368,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [cardTop, cardBot],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: NskpcColors.statusError.withOpacity(isDark ? 0.45 : 0.28),
+            width: 1.2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(isDark ? 0.52 : 0.16),
+              blurRadius: 28,
+              offset: const Offset(0, 12),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(17),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                height: 3.5,
+                color: NskpcColors.statusError,
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: NskpcColors.statusError.withOpacity(0.14),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: const Icon(
+                            Icons.gpp_bad_outlined,
+                            color: NskpcColors.statusError,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            title.isNotEmpty ? title : translate('Error'),
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: titleColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (message.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        message,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: mutedColor,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 38,
+                            child: OutlinedButton(
+                              onPressed: onCancel,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor:
+                                    isDark ? Colors.white70 : titleColor,
+                                backgroundColor: isDark
+                                    ? Colors.white.withOpacity(0.05)
+                                    : Colors.white,
+                                side: BorderSide(
+                                  color: isDark
+                                      ? Colors.white24
+                                      : const Color(0xFFCBD5E1),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              child: Text(
+                                translate('Cancel'),
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: SizedBox(
+                            height: 38,
+                            child: ElevatedButton.icon(
+                              onPressed: onRetry,
+                              icon: const Icon(Icons.refresh_rounded, size: 17),
+                              label: Text(
+                                translate('Retry'),
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                elevation: 0,
+                                backgroundColor: accent,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ).copyWith(
+                                backgroundColor:
+                                    MaterialStateProperty.resolveWith(
+                                  (states) =>
+                                      states.contains(MaterialState.hovered)
+                                          ? accentHover
+                                          : accent,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

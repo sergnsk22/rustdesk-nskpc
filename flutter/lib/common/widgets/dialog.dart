@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/desktop/nskpc_ui/nskpc_splash.dart';
+import 'package:flutter_hbb/desktop/nskpc_ui/nskpc_theme.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/peer_tab_model.dart';
@@ -908,6 +910,20 @@ void wrongPasswordDialog(SessionID sessionId,
       enterPasswordDialog(sessionId, dialogManager);
     }
 
+    if (isDesktop || isWebDesktop) {
+      return CustomAlertDialog(
+        transparentShell: true,
+        content: NskpcWrongPasswordCard(
+          title: translate(title.toString()),
+          message: translate(text.toString()),
+          onCancel: cancel,
+          onRetry: submit,
+        ),
+        onSubmit: submit,
+        onCancel: cancel,
+      );
+    }
+
     return CustomAlertDialog(
         title: null,
         content: msgboxContent(type, title, text),
@@ -971,10 +987,16 @@ _connectDialog(
   bool waitForAccept = false,
 }) async {
   final errUsername = ''.obs;
+  final errPassword = ''.obs;
   var rememberPassword = false;
   if (passwordController != null) {
     rememberPassword =
         await bind.sessionGetRemember(sessionId: sessionId) ?? false;
+    passwordController.addListener(() {
+      if (errPassword.value.isNotEmpty) {
+        errPassword.value = '';
+      }
+    });
   }
   if (osUsernameController != null) {
     osUsernameController.addListener(() {
@@ -995,14 +1017,17 @@ _connectDialog(
       if (osUsernameController != null) {
         if (osUsernameController.text.trim().isEmpty) {
           errUsername.value = translate('Empty Username');
-          setState(() {});
+          if (!(isDesktop || isWebDesktop)) setState(() {});
           return;
         }
       }
       final osUsername = osUsernameController?.text.trim() ?? '';
       final osPassword = osPasswordController?.text.trim() ?? '';
       final password = passwordController?.text.trim() ?? '';
-      if (passwordController != null && password.isEmpty) return;
+      if (passwordController != null && password.isEmpty) {
+        errPassword.value = translate('Enter your password');
+        return;
+      }
       gFFI.login(
         osUsername,
         osPassword,
@@ -1113,6 +1138,31 @@ _connectDialog(
             },
           ),
         ],
+      );
+    }
+
+    if (isDesktop || isWebDesktop) {
+      return CustomAlertDialog(
+        transparentShell: true,
+        content: NskpcPasswordDialogCard(
+          osUsernameController: osUsernameController,
+          osPasswordController: osPasswordController,
+          passwordController: passwordController,
+          osAccountDescTip:
+              osAccountDescTip != null ? translate(osAccountDescTip) : null,
+          passwordDescTip: translate('verify_rustdesk_password_tip')
+              .replaceAll('NSKPC-Remote', NskpcBrand.appTitle),
+          usernameError: errUsername,
+          passwordError: errPassword,
+          rememberPassword: rememberPassword,
+          onRememberChanged: (v) {
+            rememberPassword = v;
+          },
+          onSubmit: submit,
+          onCancel: cancel,
+        ),
+        onSubmit: submit,
+        onCancel: cancel,
       );
     }
 
