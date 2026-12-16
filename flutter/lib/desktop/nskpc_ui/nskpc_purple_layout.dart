@@ -70,7 +70,7 @@ class NskpcPurpleLayout extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     NskpcPurpleBrandHeader(
-                      onTap: () => shell.openUrl(NskpcBrand.siteSupportUrl),
+                      onTap: () => shell.openUrl(NskpcBrand.siteMainUrl),
                     ),
                     const SizedBox(height: 18),
                     if (!isOutgoingOnly) buildPresetPasswordWarning(),
@@ -101,24 +101,9 @@ class NskpcPurpleLayout extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _sidebarLink(
-                      NskpcBrand.siteMainLabel, NskpcBrand.siteMainUrl),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(
-                      '•',
-                      style: TextStyle(
-                        color: Colors.white.withOpacity(0.45),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                  _sidebarLink(
-                      NskpcBrand.siteSupportLabel, NskpcBrand.siteSupportUrl),
-                ],
+              child: Center(
+                child: _sidebarLink(
+                    NskpcBrand.siteMainLabel, NskpcBrand.siteMainUrl),
               ),
             ),
             Divider(height: 1, color: Colors.white.withOpacity(0.12)),

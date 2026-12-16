@@ -2665,7 +2665,7 @@ class _AboutState extends State<_About> {
                       .marginSymmetric(vertical: 4.0)),
               InkWell(
                   onTap: () {
-                    launchUrlString('https://154pk.ru');
+                    launchUrlString('https://nskpc.ru');
                   },
                   child: Text(
                     translate('Website'),
@@ -2673,7 +2673,7 @@ class _AboutState extends State<_About> {
                   ).marginSymmetric(vertical: 4.0)),
               NskpcSettingsAboutBanner(
                 primaryText:
-                    'NSKPC Доступ (NSKPC-Remote) · NSKPC (154pk.ru)\nОсновано на RustDesk, Copyright © Purslane Tech Pte. Ltd.\n$license',
+                    'NSKPC Доступ (NSKPC-Remote) · NSKPC (nskpc.ru)\nОсновано на RustDesk, Copyright © Purslane Tech Pte. Ltd.\n$license',
                 sloganText: translate('Slogan_tip'),
               ).marginSymmetric(vertical: 8.0)
             ],
