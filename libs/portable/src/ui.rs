@@ -3,24 +3,21 @@ use nwg::NativeUi;
 use std::cell::RefCell;
 
 const GIF_DATA: &[u8] = include_bytes!("./res/spin.gif");
-const LABEL_DATA: &[u8] = include_bytes!("./res/label.png");
-const GIF_SIZE: i32 = 32;
-const BG_COLOR: [u8; 3] = [90, 90, 120];
-const BORDER_COLOR: [u8; 3] = [40, 40, 40];
-const GIF_DELAY: u64 = 30;
+const SPLASH_W: i32 = 380;
+const SPLASH_H: i32 = 156;
+const BG_COLOR: [u8; 3] = [22, 19, 48];
+const BORDER_COLOR: [u8; 3] = [92, 82, 178];
+const GIF_DELAY: u64 = 50;
 
 #[derive(Default)]
 pub struct BasicApp {
     window: nwg::Window,
 
     border_image: nwg::ImageFrame,
-    bg_image: nwg::ImageFrame,
     gif_image: nwg::ImageFrame,
-    label_image: nwg::ImageFrame,
 
     border_layout: nwg::GridLayout,
     bg_layout: nwg::GridLayout,
-    inner_layout: nwg::GridLayout,
 
     timer: nwg::AnimationTimer,
     decoder: nwg::ImageDecoder,
@@ -40,7 +37,7 @@ impl BasicApp {
             let image_data = image_source.frame(frame_index)?;
             let image_data = self
                 .decoder
-                .resize_image(&image_data, [GIF_SIZE as u32, GIF_SIZE as u32])?;
+                .resize_image(&image_data, [SPLASH_W as u32, SPLASH_H as u32])?;
             let bmp = image_data.as_bitmap()?;
             self.gif_images.borrow_mut().push(bmp);
         }
@@ -49,7 +46,7 @@ impl BasicApp {
 
     fn update_gif(&self) -> Result<(), nwg::NwgError> {
         let images = self.gif_images.borrow();
-        if images.len() == 0 {
+        if images.is_empty() {
             return Err(nwg::NwgError::ImageDecoderError(
                 -1,
                 "no gif images".to_string(),
@@ -68,7 +65,7 @@ impl BasicApp {
 
 mod basic_app_ui {
     use super::*;
-    use native_windows_gui::{self as nwg, Bitmap};
+    use native_windows_gui as nwg;
     use nwg::{Event, GridLayoutItem};
     use std::cell::RefCell;
     use std::ops::Deref;
@@ -82,12 +79,10 @@ mod basic_app_ui {
     impl nwg::NativeUi<BasicAppUi> for BasicApp {
         fn build_ui(mut data: BasicApp) -> Result<BasicAppUi, nwg::NwgError> {
             data.decoder = nwg::ImageDecoder::new()?;
-            let col_cnt: i32 = 7;
-            let row_cnt: i32 = 3;
             let border_width: i32 = 1;
             let window_size = (
-                GIF_SIZE * col_cnt + 2 * border_width,
-                GIF_SIZE * row_cnt + 2 * border_width,
+                SPLASH_W + 2 * border_width,
+                SPLASH_H + 2 * border_width,
             );
 
             // Controls
@@ -105,21 +100,9 @@ mod basic_app_ui {
 
             nwg::ImageFrame::builder()
                 .parent(&data.border_image)
-                .size((row_cnt * GIF_SIZE, col_cnt * GIF_SIZE))
-                .background_color(Some(BG_COLOR))
-                .build(&mut data.bg_image)?;
-
-            nwg::ImageFrame::builder()
-                .parent(&data.bg_image)
-                .size((GIF_SIZE, GIF_SIZE))
+                .size((SPLASH_W, SPLASH_H))
                 .background_color(Some(BG_COLOR))
                 .build(&mut data.gif_image)?;
-
-            nwg::ImageFrame::builder()
-                .parent(&data.bg_image)
-                .background_color(Some(BG_COLOR))
-                .bitmap(Some(&Bitmap::from_bin(LABEL_DATA)?))
-                .build(&mut data.label_image)?;
 
             nwg::AnimationTimer::builder()
                 .parent(&data.window)
@@ -153,18 +136,8 @@ mod basic_app_ui {
                 ])
                 .max_column(Some(1))
                 .max_row(Some(1))
-                .child_item(GridLayoutItem::new(&ui.bg_image, 0, 0, 1, 1))
+                .child_item(GridLayoutItem::new(&ui.gif_image, 0, 0, 1, 1))
                 .build(&ui.bg_layout)?;
-
-            nwg::GridLayout::builder()
-                .parent(&ui.bg_image)
-                .spacing(0)
-                .margin([0, 0, 0, 0])
-                .max_column(Some(col_cnt as _))
-                .max_row(Some(row_cnt as _))
-                .child_item(GridLayoutItem::new(&ui.gif_image, 2, 1, 1, 1))
-                .child_item(GridLayoutItem::new(&ui.label_image, 3, 1, 3, 1))
-                .build(&ui.inner_layout)?;
 
             // Events
             let evt_ui = Rc::downgrade(&ui.inner);
@@ -196,7 +169,6 @@ mod basic_app_ui {
     }
 
     impl Drop for BasicAppUi {
-        /// To make sure that everything is freed without issues, the default handler must be unbound.
         fn drop(&mut self) {
             let mut handlers = self.default_handler.borrow_mut();
             for handler in handlers.drain(0..) {
@@ -218,6 +190,7 @@ fn ui() -> Result<(), nwg::NwgError> {
     nwg::init()?;
     let app = BasicApp::build_ui(Default::default())?;
     app.load_gif()?;
+    let _ = app.update_gif();
     app.start_timer();
     nwg::dispatch_thread_events();
     Ok(())

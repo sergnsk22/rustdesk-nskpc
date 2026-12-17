@@ -325,7 +325,12 @@ mod win_impl {
 
     const PS_SYSINFO_SCRIPT: &str = r#"
 $ErrorActionPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+try {
+  $utf8 = New-Object System.Text.UTF8Encoding($false)
+  [Console]::OutputEncoding = $utf8
+  $OutputEncoding = $utf8
+} catch {}
+
 $res = [ordered]@{
   hostname = $env:COMPUTERNAME
   os_name = ''
@@ -459,9 +464,75 @@ try {
   $res.volumes = $vols
 } catch {}
 
+function Clean-DiskMfg([string]$s) {
+  if (-not $s) { return '' }
+  $v = ($s -replace '\s+', ' ').Trim()
+  if ($v -match '^(?i)(Unknown|Undefined|Generic|ATA|NVMe|SCSI|IDE|0000|To be filled.*|Default string|\(.*disk drives.*\)|\(.*дисковые.*\))$') {
+    return ''
+  }
+  return $v
+}
+
+function Clean-DiskModel([string]$s) {
+  if (-not $s) { return '' }
+  $v = ($s -replace '\s+', ' ').Trim()
+  $v = ($v -replace '(?i)\s+ATA\s+Device$', '').Trim()
+  $v = ($v -replace '(?i)\s+SCSI\s+Disk\s+Device$', '').Trim()
+  if ($v -match '^(?i)(PhysicalDisk\d*|Disk\s*\d*|Unknown|Undefined)$') {
+    return ''
+  }
+  return $v
+}
+
+function Clean-DiskSerial([string]$s) {
+  if (-not $s) { return '' }
+  $v = ($s -replace '\x00', '' -replace '\s+', ' ').Trim()
+  if ($v.Length -ge 16 -and ($v.Length % 2 -eq 0) -and $v -match '^[0-9A-Fa-f]+$' -and ($v.StartsWith('2020') -or $v.EndsWith('2020'))) {
+    try {
+      $chars = New-Object System.Text.StringBuilder
+      for ($i = 0; $i -lt $v.Length; $i += 2) {
+        $b = [Convert]::ToByte($v.Substring($i, 2), 16)
+        if ($b -ge 32 -and $b -le 126) { [void]$chars.Append([char]$b) }
+      }
+      $decoded = ($chars.ToString() -replace '\s+', ' ').Trim()
+      if ($decoded.Length -ge 4) { $v = $decoded }
+    } catch {}
+  }
+  if ($v -match '^(?i)(0+|Unknown|Undefined|To be filled.*|Default string|None)$') {
+    return ''
+  }
+  return $v
+}
+
+function Infer-MediaType([string]$mt, [string]$bus, [string]$model, $spindle) {
+  if ($mt -match '^(?i)SSD$') { return 'SSD' }
+  if ($mt -match '^(?i)HDD$') { return 'HDD' }
+  if ($bus -match '(?i)NVMe' -or $model -match '(?i)(SSD|NVMe|Solid\s*State|M\.2|EVO|QVO|MX500|BX500|SA400|A400|KC\d{3,4}|SN\d{3})') {
+    return 'SSD'
+  }
+  if ($null -ne $spindle -and [int]$spindle -gt 0) {
+    return 'HDD'
+  }
+  if ($mt -and $mt -notmatch '^(?i)Unspecified$') {
+    return $mt
+  }
+  return 'Unspecified'
+}
+
+$ddMap = @{}
+$ddList = @()
+try {
+  $ddList = @(Get-CimInstance Win32_DiskDrive)
+  if ($ddList.Count -eq 0) { $ddList = @(Get-WmiObject Win32_DiskDrive) }
+  foreach ($dd in $ddList) {
+    $idx = [string]$dd.Index
+    if ($idx -ne '') { $ddMap[$idx] = $dd }
+  }
+} catch {}
+
 $disks = @()
 try {
-  $pds = @(Get-PhysicalDisk)
+  $pds = @(Get-PhysicalDisk | Sort-Object { if ($_.DeviceId -match '^\d+$') { [int]$_.DeviceId } else { 999 } })
   foreach ($d in $pds) {
     $rc = $null
     try { $rc = $d | Get-StorageReliabilityCounter } catch {}
@@ -475,10 +546,37 @@ try {
       elseif ($null -ne $rc.WriteErrorsTotal) { $wErr = [int64]$rc.WriteErrorsTotal }
       if ($null -ne $rc.PowerOnHours -and [int64]$rc.PowerOnHours -gt 0) { $poh = [int64]$rc.PowerOnHours }
     }
+
+    $dd = $ddMap[[string]$d.DeviceId]
+    $mfg = Clean-DiskMfg ([string]$d.Manufacturer)
+    if (-not $mfg -and $dd) { $mfg = Clean-DiskMfg ([string]$dd.Manufacturer) }
+
+    $mdl = Clean-DiskModel ([string]$d.Model)
+    if (-not $mdl -and $dd) { $mdl = Clean-DiskModel ([string]$dd.Model) }
+    if (-not $mdl) { $mdl = Clean-DiskModel ([string]$d.FriendlyName) }
+    if (-not $mdl -and $dd) { $mdl = Clean-DiskModel ([string]$dd.Caption) }
+    if (-not $mdl) { $mdl = ([string]$d.FriendlyName).Trim() }
+
+    $displayModel = $mdl
+    if ($mfg -and $displayModel -and ($displayModel -notmatch [regex]::Escape($mfg))) {
+      $displayModel = "$mfg $displayModel".Trim()
+    } elseif ($mfg -and -not $displayModel) {
+      $displayModel = $mfg
+    }
+
+    $serial = Clean-DiskSerial ([string]$d.SerialNumber)
+    if (-not $serial -and $dd) { $serial = Clean-DiskSerial ([string]$dd.SerialNumber) }
+
+    $busType = ([string]$d.BusType).Trim()
+    if ((-not $busType -or $busType -eq 'Unknown') -and $dd) { $busType = ([string]$dd.InterfaceType).Trim() }
+    $mediaType = Infer-MediaType ([string]$d.MediaType) $busType $displayModel $d.SpindleSpeed
+
     $disks += [ordered]@{
-      model = ([string]$d.FriendlyName).Trim()
-      media_type = [string]$d.MediaType
-      bus_type = [string]$d.BusType
+      model = $displayModel
+      manufacturer = $mfg
+      serial = $serial
+      media_type = $mediaType
+      bus_type = $busType
       size_gb = [Math]::Round($d.Size / 1GB, 1)
       health = [string]$d.HealthStatus
       temp_c = $temp
@@ -490,13 +588,22 @@ try {
   }
 } catch {}
 
-if ($disks.Count -eq 0) {
+if ($disks.Count -eq 0 -and $ddList.Count -gt 0) {
   try {
-    foreach ($dd in @(Get-CimInstance Win32_DiskDrive)) {
+    foreach ($dd in @($ddList | Sort-Object Index)) {
+      $mfg = Clean-DiskMfg ([string]$dd.Manufacturer)
+      $mdl = Clean-DiskModel ([string]$dd.Model)
+      if (-not $mdl) { $mdl = ([string]$dd.Model).Trim() }
+      $displayModel = if ($mfg -and $mdl -and ($mdl -notmatch [regex]::Escape($mfg))) { "$mfg $mdl".Trim() } else { $mdl }
+      $serial = Clean-DiskSerial ([string]$dd.SerialNumber)
+      $busType = ([string]$dd.InterfaceType).Trim()
+      $mediaType = Infer-MediaType ([string]$dd.MediaType) $busType $displayModel $null
       $disks += [ordered]@{
-        model = ([string]$dd.Model).Trim()
-        media_type = [string]$dd.MediaType
-        bus_type = [string]$dd.InterfaceType
+        model = $displayModel
+        manufacturer = $mfg
+        serial = $serial
+        media_type = $mediaType
+        bus_type = $busType
         size_gb = [Math]::Round($dd.Size / 1GB, 1)
         health = [string]$dd.Status
         temp_c = $null
@@ -510,7 +617,12 @@ if ($disks.Count -eq 0) {
 }
 $res.disks = $disks
 
-$res.ram_modules = @($res.ram_modules); $res.gpus = @($res.gpus); $res.volumes = @($res.volumes); $res.disks = @($res.disks); $res | ConvertTo-Json -Depth 5 -Compress
+$res.ram_modules = @($res.ram_modules)
+$res.gpus = @($res.gpus)
+$res.volumes = @($res.volumes)
+$res.disks = @($res.disks)
+$json = $res | ConvertTo-Json -Depth 5 -Compress
+'NSKPC_B64:' + [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($json))
 "#;
 
     fn run_powershell_sysinfo() -> Option<Value> {
@@ -520,7 +632,16 @@ $res.ram_modules = @($res.ram_modules); $res.gpus = @($res.gpus); $res.volumes =
             .collect();
         let encoded = STANDARD.encode(utf16);
 
-        let mut child = Command::new(std::env::var("SystemRoot").map(|r| std::path::PathBuf::from(r).join(r"System32\WindowsPowerShell\v1.0\powershell.exe")).ok().filter(|p| p.exists()).unwrap_or_else(|| std::path::PathBuf::from("powershell.exe")))
+        let ps_path = std::env::var("SystemRoot")
+            .map(|r| {
+                std::path::PathBuf::from(r)
+                    .join(r"System32\WindowsPowerShell\v1.0\powershell.exe")
+            })
+            .ok()
+            .filter(|p| p.exists())
+            .unwrap_or_else(|| std::path::PathBuf::from("powershell.exe"));
+
+        let mut child = Command::new(&ps_path)
             .args([
                 "-NoProfile",
                 "-NonInteractive",
@@ -568,6 +689,20 @@ $res.ram_modules = @($res.ram_modules); $res.gpus = @($res.gpus); $res.volumes =
         let raw = reader.join().ok()?;
         let text = String::from_utf8_lossy(&raw);
         let trimmed = text.trim().trim_start_matches('\u{feff}');
+        if let Some(pos) = trimmed.find("NSKPC_B64:") {
+            let b64_clean: String = trimmed[pos + "NSKPC_B64:".len()..]
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '+' || *c == '/' || *c == '=')
+                .collect();
+            if let Ok(bytes) = STANDARD.decode(&b64_clean) {
+                if let Ok(json_str) = String::from_utf8(bytes) {
+                    let clean_json = json_str.trim().trim_start_matches('\u{feff}');
+                    if let Ok(val) = serde_json::from_str::<Value>(clean_json) {
+                        return Some(val);
+                    }
+                }
+            }
+        }
         let start = trimmed.find('{')?;
         let end = trimmed.rfind('}')?;
         if end <= start {

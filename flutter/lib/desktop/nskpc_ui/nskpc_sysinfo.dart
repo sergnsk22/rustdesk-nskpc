@@ -51,6 +51,8 @@ class NskpcVolumeInfo {
 
 class NskpcDiskInfo {
   final String model;
+  final String manufacturer;
+  final String serial;
   final String mediaType;
   final String busType;
   final double sizeGb;
@@ -64,6 +66,8 @@ class NskpcDiskInfo {
 
   const NskpcDiskInfo({
     required this.model,
+    this.manufacturer = '',
+    this.serial = '',
     required this.mediaType,
     required this.busType,
     required this.sizeGb,
@@ -76,13 +80,48 @@ class NskpcDiskInfo {
     required this.alert,
   });
 
+  String get displayName {
+    final m = model.trim();
+    final mfg = manufacturer.trim();
+    if (mfg.isNotEmpty && m.isNotEmpty) {
+      if (m.toLowerCase().contains(mfg.toLowerCase())) return m;
+      return '$mfg $m';
+    }
+    if (m.isNotEmpty) return m;
+    if (mfg.isNotEmpty) return mfg;
+    return 'Физический диск';
+  }
+
+  bool get isNvme =>
+      busType.toUpperCase().contains('NVME') ||
+      displayName.toUpperCase().contains('NVME');
+
+  bool get isSsd =>
+      mediaType.toUpperCase().contains('SSD') ||
+      isNvme ||
+      displayName.toUpperCase().contains('SSD');
+
+  bool get isHdd =>
+      !isSsd &&
+      (mediaType.toUpperCase().contains('HDD') ||
+          mediaType.toLowerCase().contains('hard disk'));
+
+  String get typeBadge {
+    if (isNvme) return 'NVMe';
+    if (isSsd) return 'SSD';
+    if (isHdd) return 'HDD';
+    return 'DISK';
+  }
+
   factory NskpcDiskInfo.fromJson(Map<String, dynamic> j) {
     return NskpcDiskInfo(
-      model: (j['model'] ?? '').toString(),
-      mediaType: (j['media_type'] ?? '').toString(),
-      busType: (j['bus_type'] ?? '').toString(),
+      model: (j['model'] ?? '').toString().trim(),
+      manufacturer: (j['manufacturer'] ?? '').toString().trim(),
+      serial: (j['serial'] ?? '').toString().trim(),
+      mediaType: (j['media_type'] ?? '').toString().trim(),
+      busType: (j['bus_type'] ?? '').toString().trim(),
       sizeGb: (j['size_gb'] as num?)?.toDouble() ?? 0.0,
-      health: (j['health'] ?? '').toString(),
+      health: (j['health'] ?? '').toString().trim(),
       tempC: (j['temp_c'] as num?)?.toInt(),
       wearPct: (j['wear_pct'] as num?)?.toInt(),
       readErrors: (j['read_errors'] as num?)?.toInt() ?? 0,
@@ -147,32 +186,39 @@ class NskpcSysInfoSnapshot {
     try {
       final decoded = json.decode(trimmed);
       if (decoded is! Map<String, dynamic>) return null;
-      final ramMods = (decoded['ram_modules'] as List?)
-              ?.map((e) => e.toString())
+      List<String> asStringList(dynamic v) {
+        if (v is List) {
+          return v
+              .map((e) => e.toString())
               .where((s) => s.isNotEmpty)
-              .toList() ??
-          const <String>[];
-      final gpus = (decoded['gpus'] as List?)
-              ?.map((e) => e.toString())
-              .where((s) => s.isNotEmpty)
-              .toList() ??
-          const <String>[];
-      final issues = (decoded['issues'] as List?)
-              ?.map((e) => e.toString())
-              .where((s) => s.isNotEmpty)
-              .toList() ??
-          const <String>[];
-      final vols = (decoded['volumes'] as List?)
-              ?.whereType<Map>()
-              .map((e) =>
-                  NskpcVolumeInfo.fromJson(Map<String, dynamic>.from(e)))
-              .toList() ??
-          const <NskpcVolumeInfo>[];
-      final disks = (decoded['disks'] as List?)
-              ?.whereType<Map>()
-              .map((e) => NskpcDiskInfo.fromJson(Map<String, dynamic>.from(e)))
-              .toList() ??
-          const <NskpcDiskInfo>[];
+              .toList();
+        }
+        if (v is String && v.isNotEmpty) return [v];
+        return const <String>[];
+      }
+
+      List<Map<String, dynamic>> asMapList(dynamic v) {
+        if (v is List) {
+          return v
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        }
+        if (v is Map) {
+          return [Map<String, dynamic>.from(v)];
+        }
+        return const <Map<String, dynamic>>[];
+      }
+
+      final ramMods = asStringList(decoded['ram_modules']);
+      final gpus = asStringList(decoded['gpus']);
+      final issues = asStringList(decoded['issues']);
+      final vols = asMapList(decoded['volumes'])
+          .map((e) => NskpcVolumeInfo.fromJson(e))
+          .toList();
+      final disks = asMapList(decoded['disks'])
+          .map((e) => NskpcDiskInfo.fromJson(e))
+          .toList();
 
       return NskpcSysInfoSnapshot(
         collectedAt: (decoded['collected_at'] as num?)?.toInt() ?? 0,
@@ -247,9 +293,14 @@ class NskpcSysInfoSnapshot {
     if (disks.isNotEmpty) {
       buf.writeln('\nНакопители и SMART:');
       for (final d in disks) {
+        final tag = d.isNvme
+            ? '[NVMe SSD]'
+            : (d.isSsd ? '[SSD]' : (d.isHdd ? '[HDD]' : '[DISK]'));
+        final sn = d.serial.isNotEmpty ? ' (S/N: ${d.serial})' : '';
         final extras = <String>[
-          if (d.mediaType.isNotEmpty && d.mediaType != 'Unspecified') d.mediaType,
-          if (d.busType.isNotEmpty) d.busType,
+          if (d.busType.isNotEmpty &&
+              !(d.isNvme && d.busType.toUpperCase() == 'NVME'))
+            d.busType,
           if (d.sizeGb > 0) '${d.sizeGb.toStringAsFixed(0)} ГБ',
           if (d.health.isNotEmpty) 'SMART: ${d.health}',
           if (d.tempC != null) '${d.tempC} °C',
@@ -258,7 +309,7 @@ class NskpcSysInfoSnapshot {
             'ошибки R:${d.readErrors}/W:${d.writeErrors}',
           if (d.powerOnHours != null) '${d.powerOnHours} ч.',
         ];
-        buf.writeln('  ${d.model} — ${extras.join(', ')}');
+        buf.writeln('  $tag ${d.displayName}$sn — ${extras.join(', ')}');
       }
     }
     if (issues.isNotEmpty) {
@@ -874,9 +925,27 @@ class NskpcSysInfoStore {
 
   static Widget _buildDiskRow(NskpcDiskInfo d, bool isDark) {
     final c = alertColor(d.alert);
+    final IconData driveIcon;
+    final Color badgeColor;
+    if (d.isNvme) {
+      driveIcon = Icons.bolt_rounded;
+      badgeColor = const Color(0xFF6366F1);
+    } else if (d.isSsd) {
+      driveIcon = Icons.memory_rounded;
+      badgeColor = const Color(0xFF0EA5E9);
+    } else if (d.isHdd) {
+      driveIcon = Icons.album_rounded;
+      badgeColor = const Color(0xFF64748B);
+    } else {
+      driveIcon = Icons.storage_rounded;
+      badgeColor = const Color(0xFF64748B);
+    }
+    final effectiveBadgeColor = d.alert == 'ok' ? badgeColor : c;
+
     final chips = <String>[
-      if (d.mediaType.isNotEmpty && d.mediaType != 'Unspecified') d.mediaType,
-      if (d.busType.isNotEmpty) d.busType,
+      if (d.busType.isNotEmpty &&
+          !(d.isNvme && d.busType.toUpperCase() == 'NVME'))
+        d.busType,
       if (d.sizeGb > 0) '${d.sizeGb.toStringAsFixed(0)} ГБ',
       if (d.health.isNotEmpty) 'SMART: ${d.health}',
       if (d.tempC != null) '${d.tempC} °C',
@@ -900,59 +969,112 @@ class NskpcSysInfoStore {
               : c.withOpacity(0.45),
         ),
       ),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: effectiveBadgeColor.withOpacity(isDark ? 0.20 : 0.11),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: effectiveBadgeColor.withOpacity(isDark ? 0.42 : 0.28),
               ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  d.model.isNotEmpty ? d.model : 'Физический диск',
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  driveIcon,
+                  size: 18,
+                  color: effectiveBadgeColor,
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  d.typeBadge,
                   style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: isDark ? Colors.white : const Color(0xFF1B2433),
+                    fontSize: 8.5,
+                    height: 1.0,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.3,
+                    color: effectiveBadgeColor,
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          if (chips.isNotEmpty) ...[
-            const SizedBox(height: 5),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: chips
-                  .map(
-                    (text) => Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 2.5),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? Colors.white.withOpacity(0.08)
-                            : const Color(0xFFEEF3FA),
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      child: Text(
-                        text,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: SelectableText(
+                        d.displayName,
                         style: TextStyle(
-                          fontSize: 11,
-                          color: isDark
-                              ? Colors.white70
-                              : const Color(0xFF344054),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color:
+                              isDark ? Colors.white : const Color(0xFF1B2433),
                         ),
                       ),
                     ),
-                  )
-                  .toList(),
+                  ],
+                ),
+                if (d.serial.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  SelectableText(
+                    'S/N: ${d.serial}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color:
+                          isDark ? Colors.white54 : const Color(0xFF627084),
+                    ),
+                  ),
+                ],
+                if (chips.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: chips
+                        .map(
+                          (text) => Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 7, vertical: 2.5),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? Colors.white.withOpacity(0.08)
+                                  : const Color(0xFFEEF3FA),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              text,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: isDark
+                                    ? Colors.white70
+                                    : const Color(0xFF344054),
+                              ),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
+              ],
             ),
-          ],
+          ),
         ],
       ),
     );

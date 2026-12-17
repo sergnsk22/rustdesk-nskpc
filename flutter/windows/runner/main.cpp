@@ -93,38 +93,69 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     }
   }
 
-  // Uri links dispatch
-  HWND hwnd = ::FindWindowW(getWindowClassName(), app_name.c_str());
-  if (hwnd != NULL) {
-    // Allow multiple flutter instances when being executed by parameters
-    // contained in whitelists.
-    bool allow_multiple_instances = false;
-    for (auto& whitelist_param : parameters_white_list) {
-      allow_multiple_instances =
-          allow_multiple_instances ||
-          std::find(command_line_arguments.begin(),
-                    command_line_arguments.end(),
-                    whitelist_param) != command_line_arguments.end();
+  // Single-instance check & URI links dispatch.
+  // Allow multiple flutter instances only for whitelisted parameters (--cm, --install).
+  bool allow_multiple_instances = false;
+  for (const auto& whitelist_param : parameters_white_list) {
+    if (std::find(command_line_arguments.begin(),
+                  command_line_arguments.end(),
+                  whitelist_param) != command_line_arguments.end()) {
+      allow_multiple_instances = true;
+      break;
     }
-    if (!allow_multiple_instances) {
+  }
+
+  const std::wstring nskpc_window_title = L"NSKPC \u0414\u043E\u0441\u0442\u0443\u043F";
+  auto find_existing_main_window = [&]() -> HWND {
+    HWND h = ::FindWindowW(getWindowClassName(), nskpc_window_title.c_str());
+    if (h == NULL) {
+      h = ::FindWindowW(getWindowClassName(), app_name.c_str());
+    }
+    return h;
+  };
+
+  struct SingleInstanceMutexGuard {
+    HANDLE handle = nullptr;
+    ~SingleInstanceMutexGuard() {
+      if (handle != nullptr) {
+        ::CloseHandle(handle);
+      }
+    }
+  } single_instance_guard;
+
+  if (!allow_multiple_instances) {
+    HWND hwnd = find_existing_main_window();
+    if (hwnd == NULL) {
+      single_instance_guard.handle = ::CreateMutexW(
+          nullptr, FALSE, L"Local\\NSKPC_Remote_MainWindow_SingleInstance");
+      if (single_instance_guard.handle != nullptr &&
+          ::GetLastError() == ERROR_ALREADY_EXISTS) {
+        // Another main instance is still initializing; wait briefly for its window.
+        for (int attempt = 0; attempt != 30 && hwnd == NULL; ++attempt) {
+          ::Sleep(50);
+          hwnd = find_existing_main_window();
+        }
+        if (hwnd == NULL) {
+          return EXIT_SUCCESS;
+        }
+      }
+    }
+
+    if (hwnd != NULL) {
       if (!command_line_arguments.empty()) {
-        // The process launched by the browser owns the foreground permission.
-        // Transfer it to the existing RustDesk process before dispatching the
-        // URI so that it can bring an existing session to the foreground.
+        // Transfer foreground permission to the existing process before dispatching URI.
         DWORD pid = 0;
         ::GetWindowThreadProcessId(hwnd, &pid);
         if (pid != 0) {
           ::AllowSetForegroundWindow(pid);
         }
-        // Dispatch command line arguments
         DispatchToUniLinksDesktop(hwnd);
       } else {
-        // Not called with arguments, or just open the app shortcut on desktop.
-        // So we just show the main window instead.
-        ::ShowWindow(hwnd, SW_NORMAL);
+        // Wake up existing main window (from tray or minimized) and bring to front.
+        ::ShowWindow(hwnd, ::IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
         ::SetForegroundWindow(hwnd);
       }
-      return EXIT_FAILURE;
+      return EXIT_SUCCESS;
     }
   }
 
@@ -177,7 +208,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   } else if (is_install_page) {
     window_title = app_name + L" - Install";
   } else {
-    window_title = app_name;
+    window_title = nskpc_window_title;
   }
   if (!window.CreateAndShow(window_title, origin, size, !is_cm_page)) {
       return EXIT_FAILURE;
