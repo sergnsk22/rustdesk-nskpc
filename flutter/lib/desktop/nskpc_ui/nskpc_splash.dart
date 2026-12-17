@@ -77,7 +77,12 @@ class _NskpcStartupSplashOverlayState extends State<NskpcStartupSplashOverlay>
 
   @override
   Widget build(BuildContext context) {
-    if (_removed) return widget.child;
+    if (_removed) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [widget.child],
+      );
+    }
     final isBlue = _isNskpcBlueVariant();
     final bgTop = isBlue ? const Color(0xFF0C1C3C) : const Color(0xFF211A42);
     final bgMid = isBlue ? const Color(0xFF132D63) : const Color(0xFF332961);
@@ -492,37 +497,51 @@ class _NskpcConnectionSplashCardState extends State<NskpcConnectionSplashCard>
                               ),
                             ),
                             Container(
-                              width: 44,
-                              height: 44,
+                              width: 48,
+                              height: 48,
                               decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: isStage2
-                                      ? [
-                                          const Color(0xFF2CC884),
-                                          const Color(0xFF1A9660),
-                                        ]
-                                      : [accentBright, accent],
-                                ),
-                                shape: BoxShape.circle,
+                                borderRadius: BorderRadius.circular(12),
                                 boxShadow: [
                                   BoxShadow(
                                     color: (isStage2
                                             ? NskpcColors.statusReady
                                             : accent)
-                                        .withOpacity(0.38),
-                                    blurRadius: 12,
+                                        .withOpacity(0.36),
+                                    blurRadius: 14,
                                     offset: const Offset(0, 3),
                                   ),
                                 ],
                               ),
-                              child: Icon(
-                                isStage2
-                                    ? Icons.desktop_windows_rounded
-                                    : Icons.hub_rounded,
-                                color: Colors.white,
-                                size: 22,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Image.asset(
+                                  'assets/icon.png',
+                                  width: 48,
+                                  height: 48,
+                                  fit: BoxFit.contain,
+                                  filterQuality: FilterQuality.high,
+                                  errorBuilder: (_, __, ___) => Container(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: isStage2
+                                            ? [
+                                                const Color(0xFF2CC884),
+                                                const Color(0xFF1A9660),
+                                              ]
+                                            : [accentBright, accent],
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      isStage2
+                                          ? Icons.desktop_windows_rounded
+                                          : Icons.hub_rounded,
+                                      color: Colors.white,
+                                      size: 22,
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ],

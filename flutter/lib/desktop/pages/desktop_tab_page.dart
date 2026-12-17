@@ -44,6 +44,9 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
   _DesktopTabPageState() {
     NskpcUiController.to;
     RemoteCountState.init();
+    if (Get.isRegistered<DesktopTabController>()) {
+      Get.delete<DesktopTabController>(force: true);
+    }
     Get.put<DesktopTabController>(tabController);
     tabController.add(TabInfo(
         key: kTabLabelHomePage,
@@ -86,7 +89,10 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
   @override
   void dispose() {
     // HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
-    Get.delete<DesktopTabController>();
+    if (Get.isRegistered<DesktopTabController>() &&
+        identical(Get.find<DesktopTabController>(), tabController)) {
+      Get.delete<DesktopTabController>();
+    }
 
     super.dispose();
   }
