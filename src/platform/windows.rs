@@ -696,6 +696,7 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
     let mut h_process = launch_server(session_id, true).await.unwrap_or(NULL);
     let mut incoming = ipc::new_listener(crate::POSTFIX_SERVICE).await?;
     let mut stored_usid = None;
+    let mut pre_approved: std::collections::HashMap<String, std::time::Instant> = std::collections::HashMap::new();
     loop {
         let sids: Vec<_> = get_available_sessions(false)
             .iter()
@@ -735,6 +736,31 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
                             ipc::Data::SAS => {
                                 send_sas();
                             }
+                            ipc::Data::PreApprovePeer(peer_id, ttl_secs) => {
+                                let now = std::time::Instant::now();
+                                pre_approved.retain(|_, exp| *exp > now);
+                                pre_approved.insert(
+                                    peer_id,
+                                    now + std::time::Duration::from_secs(ttl_secs),
+                                );
+                            }
+                            ipc::Data::CheckPreApproved(peer_id) => {
+                                let now = std::time::Instant::now();
+                                pre_approved.retain(|_, exp| *exp > now);
+                                let approved = if let Some(exp) = pre_approved.get_mut(&peer_id) {
+                                    *exp = now + std::time::Duration::from_secs(60);
+                                    true
+                                } else {
+                                    false
+                                };
+                                allow_err!(
+                                    stream.send(&ipc::Data::PreApprovedResult(approved)).await
+                                );
+                            }
+                            ipc::Data::AllClientsDisconnected => {
+                                stored_usid = None;
+                                pre_approved.clear();
+                            }
                             ipc::Data::UserSid(usid) => {
                                 if let Some(usid) = usid {
                                     if session_id != usid {
@@ -758,6 +784,16 @@ async fn run_service(_arguments: Vec<OsString>) -> ResultType<()> {
             },
             Err(_) => {
                 // timeout
+                if stored_usid.is_some() {
+                    let now = std::time::Instant::now();
+                    pre_approved.retain(|_, exp| *exp > now);
+                    if pre_approved.is_empty()
+                        && ipc::get_controlled_session_count(1000).await.unwrap_or(0) == 0
+                    {
+                        log::info!("no active clients in forced session, resetting stored_usid");
+                        stored_usid = None;
+                    }
+                }
                 unsafe {
                     let tmp = get_current_session(share_rdp());
                     if tmp == 0xFFFFFFFF {

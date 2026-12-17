@@ -197,6 +197,8 @@ lazy_static::lazy_static! {
     static ref SESSIONS: Arc::<Mutex<HashMap<SessionKey, Session>>> = Default::default();
     static ref ALIVE_CONNS: Arc::<Mutex<Vec<i32>>> = Default::default();
     pub static ref AUTHED_CONNS: Arc::<Mutex<Vec<AuthedConn>>> = Default::default();
+    #[cfg(windows)]
+    static ref SWITCHING_SESSION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     pub static ref CONTROL_PERMISSIONS_ARRAY: Arc::<Mutex<Vec<(i32, ControlPermissions)>>> = Default::default();
     static ref WAKELOCK_SENDER: Arc::<Mutex<std::sync::mpsc::Sender<(usize, usize)>>> = Arc::new(Mutex::new(start_wakelock_thread()));
     static ref WAKELOCK_KEEP_AWAKE_OPTION: Arc::<Mutex<Option<bool>>> = Default::default();
@@ -293,7 +295,7 @@ enum MessageInput {
 
 #[derive(Clone, Debug, Hash, Eq, PartialEq)]
 pub struct SessionKey {
-    peer_id: String,
+    pub peer_id: String,
     name: String,
     session_id: u64,
 }
@@ -3190,7 +3192,17 @@ impl Connection<'_> {
                 crate::get_builtin_option(keys::OPTION_ALLOW_LOGON_SCREEN_PASSWORD) == "Y"
                     && is_logon();
 
-            if (password::approve_mode() == ApproveMode::Click && !allow_logon_screen_password)
+            #[cfg(windows)]
+            let pre_approved = crate::ipc::check_pre_approved_peer(lr.my_id.clone()).await;
+            #[cfg(not(windows))]
+            let pre_approved = false;
+
+            if pre_approved {
+                if !self.send_logon_response_and_keep_alive().await {
+                    return false;
+                }
+                self.try_start_cm(lr.my_id.clone(), lr.my_name.clone(), self.authorized);
+            } else if (password::approve_mode() == ApproveMode::Click && !allow_logon_screen_password)
                 || password::approve_mode() == ApproveMode::Both && !password::has_valid_password()
             {
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -4206,7 +4218,10 @@ impl Connection<'_> {
                                 && current_process_sid != sid
                                 && sessions.iter().any(|e| e.sid == sid)
                             {
+                                SWITCHING_SESSION.store(true, std::sync::atomic::Ordering::SeqCst);
+                                let peer_id = self.lr.my_id.clone();
                                 std::thread::spawn(move || {
+                                    let _ = ipc::pre_approve_peer(peer_id, 60);
                                     let _ = ipc::connect_to_user_session(Some(sid));
                                 });
                                 return false;
@@ -7389,6 +7404,14 @@ mod raii {
                 .filter(|c| c.conn_type == AuthConnType::Remote)
                 .count();
             if remote_count == 0 {
+                #[cfg(windows)]
+                if !SWITCHING_SESSION.load(std::sync::atomic::Ordering::SeqCst) {
+                    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                        handle.spawn(async {
+                            let _ = crate::ipc::notify_all_clients_disconnected_async().await;
+                        });
+                    }
+                }
                 #[cfg(any(target_os = "windows", target_os = "linux"))]
                 {
                     *WALLPAPER_REMOVER.lock().unwrap() = None;

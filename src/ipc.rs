@@ -386,6 +386,14 @@ pub enum Data {
     #[cfg(windows)]
     SAS,
     UserSid(Option<u32>),
+    #[cfg(windows)]
+    PreApprovePeer(String, u64),
+    #[cfg(windows)]
+    CheckPreApproved(String),
+    #[cfg(windows)]
+    PreApprovedResult(bool),
+    #[cfg(windows)]
+    AllClientsDisconnected,
     OnlineStatus(Option<(i64, bool)>),
     Config((String, Option<String>)),
     Options(Option<HashMap<String, String>>),
@@ -899,6 +907,18 @@ async fn handle(data: Data, stream: &mut Connection) {
                 #[cfg(not(target_os = "android"))]
                 crate::server::input_service::fix_key_down_timeout_at_exit();
                 if is_server() {
+                    #[cfg(windows)]
+                    {
+                        let peers: Vec<String> = crate::server::AUTHED_CONNS
+                            .lock()
+                            .unwrap()
+                            .iter()
+                            .map(|c| c.session_key.peer_id.clone())
+                            .collect();
+                        for peer_id in peers {
+                            let _ = pre_approve_peer_async(peer_id, 60).await;
+                        }
+                    }
                     let _ = privacy_mode::turn_off_privacy(0, Some(PrivacyModeState::OffByPeer));
                 }
                 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -2300,6 +2320,43 @@ pub async fn connect_to_user_session(usid: Option<u32>) -> ResultType<()> {
     let mut stream = crate::ipc::connect_service(1000).await?;
     timeout(1000, stream.send(&crate::ipc::Data::UserSid(usid))).await??;
     Ok(())
+}
+
+#[cfg(windows)]
+pub async fn pre_approve_peer_async(peer_id: String, ttl_secs: u64) -> ResultType<()> {
+    let mut stream = crate::ipc::connect_service(1000).await?;
+    timeout(1000, stream.send(&crate::ipc::Data::PreApprovePeer(peer_id, ttl_secs))).await??;
+    Ok(())
+}
+
+#[cfg(windows)]
+#[tokio::main(flavor = "current_thread")]
+pub async fn pre_approve_peer(peer_id: String, ttl_secs: u64) -> ResultType<()> {
+    pre_approve_peer_async(peer_id, ttl_secs).await
+}
+
+#[cfg(windows)]
+pub async fn check_pre_approved_peer(peer_id: String) -> bool {
+    let Ok(mut stream) = crate::ipc::connect_service(1000).await else { return false; };
+    if timeout(1000, stream.send(&crate::ipc::Data::CheckPreApproved(peer_id))).await.is_err() { return false; }
+    matches!(stream.next_timeout(1000).await, Ok(Some(crate::ipc::Data::PreApprovedResult(true))))
+}
+
+#[cfg(windows)]
+pub async fn notify_all_clients_disconnected_async() -> ResultType<()> {
+    let mut stream = crate::ipc::connect_service(1000).await?;
+    timeout(1000, stream.send(&crate::ipc::Data::AllClientsDisconnected)).await??;
+    Ok(())
+}
+
+#[cfg(windows)]
+pub async fn get_controlled_session_count(ms_timeout: u64) -> ResultType<usize> {
+    let mut c = connect(ms_timeout, "").await?;
+    c.send(&Data::ControlledSessionCount(0)).await?;
+    if let Some(Data::ControlledSessionCount(count)) = c.next_timeout(ms_timeout).await? {
+        return Ok(count);
+    }
+    bail!("Failed to get controlled session count");
 }
 
 #[tokio::main(flavor = "current_thread")]
