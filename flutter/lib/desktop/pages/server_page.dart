@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
@@ -21,6 +22,8 @@ import '../../common/widgets/chat_page.dart';
 import '../../models/file_model.dart';
 import '../../models/platform_model.dart';
 import '../../models/server_model.dart';
+import '../nskpc_ui/nskpc_theme.dart';
+import '../nskpc_ui/nskpc_ui_controller.dart';
 
 /// Set only by this window's own close control, and only once the user has confirmed. Any other
 /// way the window can go - a session logout closing every window, the window manager, a native
@@ -189,7 +192,42 @@ class ConnectionManagerState extends State<ConnectionManager>
               buildTitleBar(),
               Expanded(
                 child: Center(
-                  child: Text(translate("Waiting")),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      loadIcon(46),
+                      const SizedBox(height: 12),
+                      Text(
+                        NskpcBrand.appTitle,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? Colors.white
+                              : const Color(0xFF1B2433),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Ожидание подключения...',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? Colors.white60
+                              : const Color(0xFF627084),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: _nskpcCmAccent(),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -204,7 +242,7 @@ class ConnectionManagerState extends State<ConnectionManager>
               showClose: true,
               onWindowCloseButton: handleWindowCloseButton,
               controller: serverModel.tabController,
-              selectedBorderColor: MyTheme.accent,
+              selectedBorderColor: _nskpcCmAccent(),
               maxLabelWidth: 100,
               tail: null, //buildScrollJumper(),
               tabBuilder: (key, icon, label, themeConf) {
@@ -360,28 +398,44 @@ class ConnectionManagerState extends State<ConnectionManager>
   }
 }
 
+bool _nskpcCmIsBlue() {
+  try {
+    return NskpcUiController.to.variant.value == NskpcUiVariant.blue;
+  } catch (_) {
+    return false;
+  }
+}
+
+Color _nskpcCmAccent() =>
+    _nskpcCmIsBlue() ? NskpcColors.bluePrimary : NskpcColors.purplePrimary;
+
 Widget buildConnectionCard(Client client) {
   return Consumer<ServerModel>(
-    builder: (context, value, child) => Column(
-      mainAxisAlignment: MainAxisAlignment.start,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      key: ValueKey(client.id),
-      children: [
-        _CmHeader(client: client),
-        client.type_() == ClientType.file ||
-                client.type_() == ClientType.portForward ||
-                client.type_() == ClientType.terminal ||
-                client.disconnected
-            ? Offstage()
-            : _PrivilegeBoard(client: client),
-        Expanded(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: _CmControlPanel(client: client),
+    builder: (context, value, child) => Obx(() {
+      final _ = NskpcUiController.to.variant.value;
+      final isCompact = client.type_() == ClientType.file ||
+          client.type_() == ClientType.portForward ||
+          client.type_() == ClientType.terminal ||
+          client.disconnected;
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        key: ValueKey(client.id),
+        children: [
+          _CmHeader(client: client),
+          if (!isCompact) ...[
+            const SizedBox(height: 10),
+            _PrivilegeBoard(client: client),
+          ],
+          Expanded(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: _CmControlPanel(client: client),
+            ),
           ),
-        )
-      ],
-    ).paddingSymmetric(vertical: 4.0, horizontal: 8.0),
+        ],
+      ).paddingSymmetric(vertical: 6.0, horizontal: 12.0);
+    }),
   );
 }
 
@@ -391,8 +445,8 @@ class _AppIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: EdgeInsets.symmetric(horizontal: 4.0),
-      child: loadIcon(30),
+      margin: const EdgeInsets.symmetric(horizontal: 6.0),
+      child: loadIcon(24),
     );
   }
 }
@@ -408,7 +462,7 @@ class _CloseButton extends StatelessWidget {
       },
       icon: const Icon(
         IconFont.close,
-        size: 18,
+        size: 16,
       ),
       splashColor: Colors.transparent,
       hoverColor: Colors.transparent,
@@ -435,12 +489,11 @@ class _CmHeaderState extends State<_CmHeader>
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(Duration(seconds: 1), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (client.authorized && !client.disconnected) {
         _time.value = _time.value + 1;
       }
     });
-    // Call onSelected in post frame callback, since we cannot guarantee that the callback will not call setState.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       gFFI.serverModel.tabController.onSelected?.call(client.id.toString());
     });
@@ -452,128 +505,214 @@ class _CmHeaderState extends State<_CmHeader>
     super.dispose();
   }
 
+  String _sessionTypeLabel() {
+    if (client.type_() == ClientType.terminal) return 'Терминал';
+    if (client.type_() == ClientType.file) return 'Передача файлов';
+    if (client.type_() == ClientType.camera) return 'Просмотр камеры';
+    if (client.portForward.isNotEmpty) {
+      return 'Туннель: ${client.portForward}';
+    }
+    return '';
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final isBlue = _nskpcCmIsBlue();
+    final List<Color> gradColors;
+    if (client.disconnected) {
+      gradColors = const [Color(0xFF525C6E), Color(0xFF39414F)];
+    } else if (isBlue) {
+      gradColors = const [Color(0xFF2870E0), Color(0xFF154699)];
+    } else {
+      gradColors = const [Color(0xFF5C4E9E), Color(0xFF312761)];
+    }
+
+    final Color statusDot;
+    final String statusText;
+    if (client.authorized) {
+      if (client.disconnected) {
+        statusDot = Colors.white54;
+        statusText = 'Сеанс завершён';
+      } else {
+        statusDot = const Color(0xFF4ADE80);
+        statusText = 'Подключено';
+      }
+    } else {
+      statusDot = const Color(0xFFFBBF24);
+      statusText = 'Запрос удалённого доступа';
+    }
+
+    final typeLabel = _sessionTypeLabel();
+    final formattedId = formatID(client.peerId);
+    final showSideBtn = client.authorized &&
+        (client.type_() == ClientType.remote ||
+            client.type_() == ClientType.file ||
+            client.type_() == ClientType.camera);
+
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10.0),
+        borderRadius: BorderRadius.circular(14.0),
         gradient: LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: [
-            Color(0xff00bfe1),
-            Color(0xff0071ff),
-          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: gradColors,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: gradColors.last.withOpacity(0.28),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
-      margin: EdgeInsets.symmetric(horizontal: 5.0, vertical: 10.0),
-      padding: EdgeInsets.only(
-        top: 10.0,
-        bottom: 10.0,
-        left: 10.0,
-        right: 5.0,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 11),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildClientAvatar().marginOnly(right: 10.0),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.start,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FittedBox(
-                    child: Text(
-                  client.name,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  maxLines: 1,
-                )),
-                FittedBox(
-                  child: Text(
-                    "(${client.peerId})",
-                    style: TextStyle(color: Colors.white, fontSize: 14),
-                  ),
-                ),
-                if (client.type_() == ClientType.terminal)
-                  FittedBox(
-                    child: Text(
-                      translate("Terminal"),
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                  ),
-                if (client.type_() == ClientType.file)
-                  FittedBox(
-                    child: Text(
-                      translate("Transfer file"),
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                  ),
-                if (client.type_() == ClientType.camera)
-                  FittedBox(
-                    child: Text(
-                      translate("View camera"),
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                  ),
-                if (client.portForward.isNotEmpty)
-                  FittedBox(
-                    child: Text(
-                      "Port Forward: ${client.portForward}",
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                  ),
-                SizedBox(height: 10.0),
-                FittedBox(
-                    child: Row(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _buildClientAvatar(),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      client.authorized
-                          ? client.disconnected
-                              ? translate("Disconnected")
-                              : translate("Connected")
-                          : "${translate("Request access to your device")}...",
-                      style: TextStyle(color: Colors.white),
-                    ).marginOnly(right: 8.0),
-                    if (client.authorized)
-                      Obx(
-                        () => Text(
-                          formatDurationToTime(
-                            Duration(seconds: _time.value),
+                      client.name.isNotEmpty ? client.name : 'Удалённый оператор',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16.5,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.16),
+                            borderRadius: BorderRadius.circular(6),
                           ),
-                          style: TextStyle(color: Colors.white),
+                          child: Text(
+                            'ID $formattedId',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
                         ),
-                      )
+                        if (typeLabel.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.18),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              typeLabel,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
-                ))
+                ),
+              ),
+              if (showSideBtn)
+                Tooltip(
+                  message: client.type_() == ClientType.file
+                      ? 'Журнал передачи файлов'
+                      : 'Чат',
+                  child: Material(
+                    color: Colors.white.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(10),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => checkClickTime(client.id, () {
+                        if (client.type_() == ClientType.file) {
+                          gFFI.chatModel.toggleCMFilePage();
+                        } else {
+                          gFFI.chatModel.toggleCMChatPage(
+                              MessageKey(client.peerId, client.id));
+                        }
+                      }),
+                      child: Padding(
+                        padding: const EdgeInsets.all(8.0),
+                        child: SvgPicture.asset(
+                          client.type_() == ClientType.file
+                              ? 'assets/file_transfer.svg'
+                              : 'assets/chat2.svg',
+                          width: 20,
+                          height: 20,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.black.withOpacity(0.18),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: statusDot,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    statusText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12.2,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                if (client.authorized)
+                  Obx(
+                    () => Text(
+                      formatDurationToTime(Duration(seconds: _time.value)),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
-          Offstage(
-            offstage: !client.authorized ||
-                (client.type_() != ClientType.remote &&
-                    client.type_() != ClientType.file &&
-                    client.type_() != ClientType.camera),
-            child: IconButton(
-              onPressed: () => checkClickTime(client.id, () {
-                if (client.type_() == ClientType.file) {
-                  gFFI.chatModel.toggleCMFilePage();
-                } else {
-                  gFFI.chatModel
-                      .toggleCMChatPage(MessageKey(client.peerId, client.id));
-                }
-              }),
-              icon: SvgPicture.asset(client.type_() == ClientType.file
-                  ? 'assets/file_transfer.svg'
-                  : 'assets/chat2.svg'),
-              splashRadius: kDesktopIconButtonSplashRadius,
-            ),
-          )
         ],
       ),
     );
@@ -583,34 +722,61 @@ class _CmHeaderState extends State<_CmHeader>
   bool get wantKeepAlive => true;
 
   Widget _buildClientAvatar() {
-    return buildAvatarWidget(
-          avatar: client.avatar,
-          size: 70,
-          borderRadius: 15,
-          fallback: _buildInitialAvatar(),
-        ) ??
-        _buildInitialAvatar();
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: Colors.white.withOpacity(0.28),
+          width: 1.4,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12.6),
+        child: buildAvatarWidget(
+              avatar: client.avatar,
+              size: 50,
+              borderRadius: 12,
+              fallback: _buildInitialAvatar(),
+            ) ??
+            _buildInitialAvatar(),
+      ),
+    );
   }
 
   Widget _buildInitialAvatar() {
     return Container(
-      width: 70,
-      height: 70,
+      width: 50,
+      height: 50,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: str2color(client.name),
-        borderRadius: BorderRadius.circular(15.0),
       ),
       child: Text(
-        client.name.isNotEmpty ? client.name[0] : '?',
-        style: TextStyle(
-          fontWeight: FontWeight.bold,
+        client.name.isNotEmpty ? client.name[0].toUpperCase() : '?',
+        style: const TextStyle(
+          fontWeight: FontWeight.w800,
           color: Colors.white,
-          fontSize: 55,
+          fontSize: 26,
         ),
       ),
     );
   }
+}
+
+class _PermItem {
+  final String label;
+  final String tooltip;
+  final IconData icon;
+  final bool enabled;
+  final void Function(bool) onChanged;
+
+  const _PermItem({
+    required this.label,
+    required this.tooltip,
+    required this.icon,
+    required this.enabled,
+    required this.onChanged,
+  });
 }
 
 class _PrivilegeBoard extends StatefulWidget {
@@ -624,35 +790,86 @@ class _PrivilegeBoard extends StatefulWidget {
 
 class _PrivilegeBoardState extends State<_PrivilegeBoard> {
   late final client = widget.client;
-  Widget buildPermissionIcon(bool enabled, IconData iconData,
-      Function(bool)? onTap, String tooltipText,
-      {required bool canModify}) {
+
+  Widget _buildPermTile(
+    _PermItem item, {
+    required bool canModify,
+    required bool isDark,
+    required Color accent,
+  }) {
+    final bg = item.enabled
+        ? accent.withOpacity(isDark ? 0.24 : 0.12)
+        : (isDark ? Colors.white.withOpacity(0.04) : const Color(0xFFF3F5F9));
+    final border = item.enabled
+        ? accent.withOpacity(canModify ? 0.65 : 0.35)
+        : (isDark ? Colors.white12 : const Color(0xFFE0E5EE));
+    final iconColor = item.enabled
+        ? (isDark ? Colors.white : accent)
+        : (isDark ? Colors.white38 : const Color(0xFF8C97A8));
+    final textColor = item.enabled
+        ? (isDark ? Colors.white : const Color(0xFF1B2433))
+        : (isDark ? Colors.white54 : const Color(0xFF6B778A));
+
     return Tooltip(
-      message: "$tooltipText: ${enabled ? "ON" : "OFF"}",
-      waitDuration: Duration.zero,
-      child: Container(
-        decoration: BoxDecoration(
-          color: enabled
-              ? (canModify ? MyTheme.accent : MyTheme.accent.withOpacity(0.6))
-              : Colors.grey[700],
-          borderRadius: BorderRadius.circular(10.0),
-        ),
-        padding: EdgeInsets.all(8.0),
+      message: '${item.tooltip}: ${item.enabled ? "ВКЛ" : "ВЫКЛ"}',
+      waitDuration: const Duration(milliseconds: 250),
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
         child: InkWell(
+          borderRadius: BorderRadius.circular(10),
           onTap: canModify
-              ? () =>
-                  checkClickTime(widget.client.id, () => onTap?.call(!enabled))
+              ? () => checkClickTime(
+                    widget.client.id,
+                    () => item.onChanged(!item.enabled),
+                  )
               : null,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              Expanded(
-                child: Icon(
-                  iconData,
-                  color: Colors.white,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: border, width: item.enabled ? 1.2 : 1.0),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            child: Stack(
+              children: [
+                Positioned(
+                  top: 0,
+                  right: 1,
+                  child: Icon(
+                    item.enabled
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 13,
+                    color: item.enabled
+                        ? accent
+                        : (isDark ? Colors.white24 : const Color(0xFFC5CDDB)),
+                  ),
                 ),
-              ),
-            ],
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 4),
+                      Icon(item.icon, size: 20, color: iconColor),
+                      const SizedBox(height: 5),
+                      Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 10.2,
+                          height: 1.1,
+                          fontWeight:
+                              item.enabled ? FontWeight.w600 : FontWeight.w500,
+                          color: textColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -661,201 +878,203 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
 
   @override
   Widget build(BuildContext context) {
-    final crossAxisCount = 4;
-    final spacing = 10.0;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = _nskpcCmAccent();
     final canModifyPermission =
         bind.mainGetBuildinOption(key: kOptionEnablePermChangeInAcceptWindow) !=
             'N';
+
+    final items = <_PermItem>[
+      if (client.type_() == ClientType.camera) ...[
+        _PermItem(
+          label: 'Звук',
+          tooltip: translate('Enable audio'),
+          icon: Icons.volume_up_rounded,
+          enabled: client.audio,
+          onChanged: (enabled) {
+            bind.cmSwitchPermission(
+                connId: client.id, name: 'audio', enabled: enabled);
+            setState(() => client.audio = enabled);
+          },
+        ),
+        _PermItem(
+          label: 'Запись',
+          tooltip: translate('Enable recording session'),
+          icon: Icons.videocam_rounded,
+          enabled: client.recording,
+          onChanged: (enabled) {
+            bind.cmSwitchPermission(
+                connId: client.id, name: 'recording', enabled: enabled);
+            setState(() => client.recording = enabled);
+          },
+        ),
+      ] else ...[
+        _PermItem(
+          label: 'Управление',
+          tooltip: translate('Enable keyboard/mouse'),
+          icon: Icons.keyboard_rounded,
+          enabled: client.keyboard,
+          onChanged: (enabled) {
+            bind.cmSwitchPermission(
+                connId: client.id, name: 'keyboard', enabled: enabled);
+            setState(() => client.keyboard = enabled);
+          },
+        ),
+        _PermItem(
+          label: 'Буфер',
+          tooltip: translate('Enable clipboard'),
+          icon: Icons.content_paste_rounded,
+          enabled: client.clipboard,
+          onChanged: (enabled) {
+            bind.cmSwitchPermission(
+                connId: client.id, name: 'clipboard', enabled: enabled);
+            setState(() => client.clipboard = enabled);
+          },
+        ),
+        _PermItem(
+          label: 'Звук',
+          tooltip: translate('Enable audio'),
+          icon: Icons.volume_up_rounded,
+          enabled: client.audio,
+          onChanged: (enabled) {
+            bind.cmSwitchPermission(
+                connId: client.id, name: 'audio', enabled: enabled);
+            setState(() => client.audio = enabled);
+          },
+        ),
+        _PermItem(
+          label: 'Файлы',
+          tooltip: translate('Enable file copy and paste'),
+          icon: Icons.folder_copy_rounded,
+          enabled: client.file,
+          onChanged: (enabled) {
+            bind.cmSwitchPermission(
+                connId: client.id, name: 'file', enabled: enabled);
+            setState(() => client.file = enabled);
+          },
+        ),
+        _PermItem(
+          label: 'Перезагрузка',
+          tooltip: translate('Enable remote restart'),
+          icon: Icons.restart_alt_rounded,
+          enabled: client.restart,
+          onChanged: (enabled) {
+            bind.cmSwitchPermission(
+                connId: client.id, name: 'restart', enabled: enabled);
+            setState(() => client.restart = enabled);
+          },
+        ),
+        _PermItem(
+          label: 'Запись',
+          tooltip: translate('Enable recording session'),
+          icon: Icons.videocam_rounded,
+          enabled: client.recording,
+          onChanged: (enabled) {
+            bind.cmSwitchPermission(
+                connId: client.id, name: 'recording', enabled: enabled);
+            setState(() => client.recording = enabled);
+          },
+        ),
+        if (isWindows)
+          _PermItem(
+            label: 'Блок ввода',
+            tooltip: translate('Enable blocking user input'),
+            icon: Icons.block_rounded,
+            enabled: client.blockInput,
+            onChanged: (enabled) {
+              bind.cmSwitchPermission(
+                  connId: client.id, name: 'block_input', enabled: enabled);
+              setState(() => client.blockInput = enabled);
+            },
+          ),
+        if (bind.mainSupportedPrivacyModeImpls() != '[]')
+          _PermItem(
+            label: 'Приватность',
+            tooltip: translate('Enable privacy mode'),
+            icon: Icons.visibility_off_rounded,
+            enabled: client.privacyMode,
+            onChanged: (enabled) {
+              bind.cmSwitchPermission(
+                  connId: client.id, name: 'privacy_mode', enabled: enabled);
+              setState(() => client.privacyMode = enabled);
+            },
+          ),
+      ],
+    ];
+
+    final enabledCount = items.where((e) => e.enabled).length;
+
     return Container(
       width: double.infinity,
-      height: 160.0,
-      margin: EdgeInsets.all(5.0),
-      padding: EdgeInsets.all(5.0),
+      padding: const EdgeInsets.fromLTRB(11, 10, 11, 11),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10.0),
-        color: Theme.of(context).colorScheme.background,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.2),
-            spreadRadius: 1,
-            blurRadius: 1,
-            offset: Offset(0, 1.5),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(13.0),
+        color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+        border: Border.all(
+          color: isDark ? Colors.white12 : const Color(0xFFE1E7F0),
+        ),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.04),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            translate("Permissions"),
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            textAlign: TextAlign.center,
-          ).marginOnly(left: 4.0, bottom: 8.0),
-          Expanded(
-            child: GridView.count(
-              crossAxisCount: crossAxisCount,
-              padding: EdgeInsets.symmetric(horizontal: spacing),
-              mainAxisSpacing: spacing,
-              crossAxisSpacing: spacing,
-              children: client.type_() == ClientType.camera
-                  ? [
-                      buildPermissionIcon(
-                        client.audio,
-                        Icons.volume_up_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "audio",
-                              enabled: enabled);
-                          setState(() {
-                            client.audio = enabled;
-                          });
-                        },
-                        translate('Enable audio'),
-                        canModify: canModifyPermission,
-                      ),
-                      buildPermissionIcon(
-                        client.recording,
-                        Icons.videocam_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "recording",
-                              enabled: enabled);
-                          setState(() {
-                            client.recording = enabled;
-                          });
-                        },
-                        translate('Enable recording session'),
-                        canModify: canModifyPermission,
-                      ),
-                    ]
-                  : [
-                      buildPermissionIcon(
-                        client.keyboard,
-                        Icons.keyboard,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "keyboard",
-                              enabled: enabled);
-                          setState(() {
-                            client.keyboard = enabled;
-                          });
-                        },
-                        translate('Enable keyboard/mouse'),
-                        canModify: canModifyPermission,
-                      ),
-                      buildPermissionIcon(
-                        client.clipboard,
-                        Icons.assignment_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "clipboard",
-                              enabled: enabled);
-                          setState(() {
-                            client.clipboard = enabled;
-                          });
-                        },
-                        translate('Enable clipboard'),
-                        canModify: canModifyPermission,
-                      ),
-                      buildPermissionIcon(
-                        client.audio,
-                        Icons.volume_up_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "audio",
-                              enabled: enabled);
-                          setState(() {
-                            client.audio = enabled;
-                          });
-                        },
-                        translate('Enable audio'),
-                        canModify: canModifyPermission,
-                      ),
-                      buildPermissionIcon(
-                        client.file,
-                        Icons.upload_file_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "file",
-                              enabled: enabled);
-                          setState(() {
-                            client.file = enabled;
-                          });
-                        },
-                        translate('Enable file copy and paste'),
-                        canModify: canModifyPermission,
-                      ),
-                      buildPermissionIcon(
-                        client.restart,
-                        Icons.restart_alt_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "restart",
-                              enabled: enabled);
-                          setState(() {
-                            client.restart = enabled;
-                          });
-                        },
-                        translate('Enable remote restart'),
-                        canModify: canModifyPermission,
-                      ),
-                      buildPermissionIcon(
-                        client.recording,
-                        Icons.videocam_rounded,
-                        (enabled) {
-                          bind.cmSwitchPermission(
-                              connId: client.id,
-                              name: "recording",
-                              enabled: enabled);
-                          setState(() {
-                            client.recording = enabled;
-                          });
-                        },
-                        translate('Enable recording session'),
-                        canModify: canModifyPermission,
-                      ),
-                      // only windows support block input
-                      if (isWindows)
-                        buildPermissionIcon(
-                          client.blockInput,
-                          Icons.block,
-                          (enabled) {
-                            bind.cmSwitchPermission(
-                                connId: client.id,
-                                name: "block_input",
-                                enabled: enabled);
-                            setState(() {
-                              client.blockInput = enabled;
-                            });
-                          },
-                          translate('Enable blocking user input'),
-                          canModify: canModifyPermission,
-                        ),
-                      if (bind.mainSupportedPrivacyModeImpls() != '[]')
-                        buildPermissionIcon(
-                          client.privacyMode,
-                          Icons.visibility_off,
-                          (enabled) {
-                            bind.cmSwitchPermission(
-                                connId: client.id,
-                                name: "privacy_mode",
-                                enabled: enabled);
-                            setState(() {
-                              client.privacyMode = enabled;
-                            });
-                          },
-                          translate('Enable privacy mode'),
-                          canModify: canModifyPermission,
-                        )
-                    ],
-            ),
+          Row(
+            children: [
+              Icon(Icons.shield_outlined, size: 15, color: accent),
+              const SizedBox(width: 6),
+              Text(
+                'Разрешения',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : const Color(0xFF1B2433),
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: accent.withOpacity(isDark ? 0.22 : 0.11),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '$enabledCount / ${items.length}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: isDark ? Colors.white : accent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          GridView.count(
+            crossAxisCount: 4,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 7,
+            crossAxisSpacing: 7,
+            childAspectRatio: 1.05,
+            children: items
+                .map((item) => _buildPermTile(
+                      item,
+                      canModify: canModifyPermission,
+                      isDark: isDark,
+                      accent: accent,
+                    ))
+                .toList(),
           ),
         ],
       ),
@@ -863,7 +1082,7 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
   }
 }
 
-const double buttonBottomMargin = 8;
+const double buttonBottomMargin = 6;
 
 class _CmControlPanel extends StatelessWidget {
   final Client client;
@@ -879,9 +1098,10 @@ class _CmControlPanel extends StatelessWidget {
         : buildUnAuthorized(context);
   }
 
-  buildAuthorized(BuildContext context) {
+  Widget buildAuthorized(BuildContext context) {
     final bool canElevate = bind.cmCanElevate();
     final model = Provider.of<ServerModel>(context);
+    final accent = _nskpcCmAccent();
     final showElevation = canElevate &&
         model.showElevation &&
         client.type_() == ClientType.remote;
@@ -893,84 +1113,92 @@ class _CmControlPanel extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: buildButton(context,
-                    color: MyTheme.accent,
-                    onClick: null, onTapDown: (details) async {
-                  final devicesInfo =
-                      await AudioInput.getDevicesInfo(true, true);
-                  List<String> devices = devicesInfo['devices'] as List<String>;
-                  if (devices.isEmpty) {
-                    msgBox(
-                      gFFI.sessionId,
-                      'custom-nocancel-info',
-                      'Prompt',
-                      'no_audio_input_device_tip',
-                      '',
-                      gFFI.dialogManager,
-                    );
-                    return;
-                  }
+                child: buildButton(
+                  context,
+                  color: accent,
+                  onClick: null,
+                  onTapDown: (details) async {
+                    final devicesInfo =
+                        await AudioInput.getDevicesInfo(true, true);
+                    List<String> devices =
+                        devicesInfo['devices'] as List<String>;
+                    if (devices.isEmpty) {
+                      msgBox(
+                        gFFI.sessionId,
+                        'custom-nocancel-info',
+                        'Prompt',
+                        'no_audio_input_device_tip',
+                        '',
+                        gFFI.dialogManager,
+                      );
+                      return;
+                    }
 
-                  String currentDevice = devicesInfo['current'] as String;
-                  final x = details.globalPosition.dx;
-                  final y = details.globalPosition.dy;
-                  final position = RelativeRect.fromLTRB(x, y, x, y);
-                  showMenu(
-                    context: context,
-                    position: position,
-                    items: devices
-                        .map((d) => PopupMenuItem<String>(
-                              value: d,
-                              height: 18,
-                              padding: EdgeInsets.zero,
-                              onTap: () => AudioInput.setDevice(d, true, true),
-                              child: IgnorePointer(
-                                  child: RadioMenuButton(
+                    String currentDevice = devicesInfo['current'] as String;
+                    final x = details.globalPosition.dx;
+                    final y = details.globalPosition.dy;
+                    final position = RelativeRect.fromLTRB(x, y, x, y);
+                    showMenu(
+                      context: context,
+                      position: position,
+                      items: devices
+                          .map((d) => PopupMenuItem<String>(
                                 value: d,
-                                groupValue: currentDevice,
-                                onChanged: (v) {
-                                  if (v != null)
-                                    AudioInput.setDevice(v, true, true);
-                                },
-                                child: Container(
-                                  child: Text(
-                                    d,
-                                    overflow: TextOverflow.ellipsis,
-                                    maxLines: 1,
+                                height: 18,
+                                padding: EdgeInsets.zero,
+                                onTap: () =>
+                                    AudioInput.setDevice(d, true, true),
+                                child: IgnorePointer(
+                                  child: RadioMenuButton(
+                                    value: d,
+                                    groupValue: currentDevice,
+                                    onChanged: (v) {
+                                      if (v != null) {
+                                        AudioInput.setDevice(v, true, true);
+                                      }
+                                    },
+                                    child: Container(
+                                      constraints: BoxConstraints(
+                                        maxWidth:
+                                            kConnectionManagerWindowSizeClosedChat
+                                                    .width -
+                                                80,
+                                      ),
+                                      child: Text(
+                                        d,
+                                        overflow: TextOverflow.ellipsis,
+                                        maxLines: 1,
+                                      ),
+                                    ),
                                   ),
-                                  constraints: BoxConstraints(
-                                      maxWidth:
-                                          kConnectionManagerWindowSizeClosedChat
-                                                  .width -
-                                              80),
                                 ),
-                              )),
-                            ))
-                        .toList(),
-                  );
-                },
-                    icon: Icon(
-                      Icons.call_rounded,
-                      color: Colors.white,
-                      size: 14,
-                    ),
-                    text: "Audio input",
-                    textColor: Colors.white),
+                              ))
+                          .toList(),
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.call_rounded,
+                    color: Colors.white,
+                    size: 15,
+                  ),
+                  text: 'Audio input',
+                  textColor: Colors.white,
+                ),
               ),
               Expanded(
                 child: buildButton(
                   context,
-                  color: Colors.red,
+                  color: NskpcColors.statusError,
                   onClick: () => closeVoiceCall(),
-                  icon: Icon(
+                  icon: const Icon(
                     Icons.call_end_rounded,
                     color: Colors.white,
-                    size: 14,
+                    size: 15,
                   ),
-                  text: "Stop voice call",
+                  text: 'Stop voice call',
                   textColor: Colors.white,
                 ),
-              )
+              ),
             ],
           ),
         ),
@@ -979,98 +1207,109 @@ class _CmControlPanel extends StatelessWidget {
           child: Row(
             children: [
               Expanded(
-                child: buildButton(context,
-                    color: MyTheme.accent,
-                    onClick: () => handleVoiceCall(true),
-                    icon: Icon(
-                      Icons.call_rounded,
-                      color: Colors.white,
-                      size: 14,
-                    ),
-                    text: "Accept",
-                    textColor: Colors.white),
+                child: buildButton(
+                  context,
+                  color: accent,
+                  onClick: () => handleVoiceCall(true),
+                  icon: const Icon(
+                    Icons.call_rounded,
+                    color: Colors.white,
+                    size: 15,
+                  ),
+                  text: 'Принять',
+                  textColor: Colors.white,
+                ),
               ),
               Expanded(
                 child: buildButton(
                   context,
-                  color: Colors.red,
+                  color: NskpcColors.statusError,
                   onClick: () => handleVoiceCall(false),
-                  icon: Icon(
+                  icon: const Icon(
                     Icons.phone_disabled_rounded,
                     color: Colors.white,
-                    size: 14,
+                    size: 15,
                   ),
-                  text: "Dismiss",
+                  text: 'Отклонить',
                   textColor: Colors.white,
                 ),
-              )
+              ),
             ],
           ),
         ),
         Offstage(
           offstage: !client.fromSwitch,
-          child: buildButton(context,
-              color: Colors.purple,
-              onClick: () => handleSwitchBack(context),
-              icon: Icon(Icons.reply, color: Colors.white),
-              text: "Switch Sides",
-              textColor: Colors.white),
+          child: buildButton(
+            context,
+            color: NskpcColors.purplePrimary,
+            onClick: () => handleSwitchBack(context),
+            icon: const Icon(Icons.reply_rounded, color: Colors.white, size: 16),
+            text: 'Switch Sides',
+            textColor: Colors.white,
+          ),
         ),
         Offstage(
           offstage: !showElevation,
           child: buildButton(
             context,
-            color: MyTheme.accent,
+            color: accent,
             onClick: () {
               handleElevate(context);
               windowManager.minimize();
             },
-            icon: Icon(
-              Icons.security_rounded,
+            icon: const Icon(
+              Icons.admin_panel_settings_rounded,
               color: Colors.white,
-              size: 14,
+              size: 16,
             ),
-            text: 'Elevate',
+            text: 'Повысить права',
             textColor: Colors.white,
           ),
         ),
         Row(
           children: [
             Expanded(
-              child: buildButton(context,
-                  color: Colors.redAccent,
-                  onClick: handleDisconnect,
-                  text: 'Disconnect',
-                  icon: Icon(
-                    Icons.link_off_rounded,
-                    color: Colors.white,
-                    size: 14,
-                  ),
-                  textColor: Colors.white),
+              child: buildButton(
+                context,
+                color: NskpcColors.statusError,
+                onClick: handleDisconnect,
+                text: 'Отключить',
+                icon: const Icon(
+                  Icons.link_off_rounded,
+                  color: Colors.white,
+                  size: 16,
+                ),
+                textColor: Colors.white,
+              ),
             ),
           ],
-        )
+        ),
       ],
     ).marginOnly(bottom: buttonBottomMargin);
   }
 
-  buildDisconnected(BuildContext context) {
+  Widget buildDisconnected(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Expanded(
-            child: buildButton(context,
-                color: MyTheme.accent,
-                onClick: handleClose,
-                text: 'Close',
-                textColor: Colors.white)),
+          child: buildButton(
+            context,
+            color: _nskpcCmAccent(),
+            onClick: handleClose,
+            text: 'Закрыть',
+            textColor: Colors.white,
+          ),
+        ),
       ],
     ).marginOnly(bottom: buttonBottomMargin);
   }
 
-  buildUnAuthorized(BuildContext context) {
+  Widget buildUnAuthorized(BuildContext context) {
     final bool canElevate = bind.cmCanElevate();
     final model = Provider.of<ServerModel>(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = _nskpcCmAccent();
     final showElevation = canElevate &&
         model.showElevation &&
         client.type_() == ClientType.remote &&
@@ -1083,48 +1322,57 @@ class _CmControlPanel extends StatelessWidget {
       children: [
         Offstage(
           offstage: !showElevation || !showAccept,
-          child: buildButton(context, color: Colors.green[700], onClick: () {
-            handleAccept(context);
-            handleElevate(context);
-            windowManager.minimize();
-          },
-              text: 'Accept and Elevate',
-              icon: Icon(
-                Icons.security_rounded,
-                color: Colors.white,
-                size: 14,
-              ),
-              textColor: Colors.white,
-              tooltip: 'accept_and_elevate_btn_tooltip'),
+          child: buildButton(
+            context,
+            color: const Color(0xFF1F9D67),
+            onClick: () {
+              handleAccept(context);
+              handleElevate(context);
+              windowManager.minimize();
+            },
+            text: 'Принять с правами адм.',
+            icon: const Icon(
+              Icons.admin_panel_settings_rounded,
+              color: Colors.white,
+              size: 16,
+            ),
+            textColor: Colors.white,
+            tooltip: 'accept_and_elevate_btn_tooltip',
+          ),
         ),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (showAccept)
               Expanded(
-                child: Column(
-                  children: [
-                    buildButton(
-                      context,
-                      color: MyTheme.accent,
-                      onClick: () {
-                        handleAccept(context);
-                        windowManager.minimize();
-                      },
-                      text: 'Accept',
-                      textColor: Colors.white,
-                    ),
-                  ],
+                child: buildButton(
+                  context,
+                  color: accent,
+                  onClick: () {
+                    handleAccept(context);
+                    windowManager.minimize();
+                  },
+                  icon: const Icon(
+                    Icons.check_rounded,
+                    color: Colors.white,
+                    size: 16,
+                  ),
+                  text: 'Принять',
+                  textColor: Colors.white,
                 ),
               ),
             Expanded(
               child: buildButton(
                 context,
-                color: Colors.transparent,
-                border: Border.all(color: Colors.grey),
+                color: isDark
+                    ? Colors.white.withOpacity(0.06)
+                    : const Color(0xFFF3F5F9),
+                border: Border.all(
+                  color: isDark ? Colors.white24 : const Color(0xFFD0D7E2),
+                ),
                 onClick: handleDisconnect,
-                text: 'Cancel',
-                textColor: null,
+                text: 'Отмена',
+                textColor: isDark ? Colors.white : const Color(0xFF344054),
               ),
             ),
           ],
@@ -1133,37 +1381,22 @@ class _CmControlPanel extends StatelessWidget {
     ).marginOnly(bottom: buttonBottomMargin);
   }
 
-  Widget buildButton(BuildContext context,
-      {required Color? color,
-      GestureTapCallback? onClick,
-      Widget? icon,
-      BoxBorder? border,
-      required String text,
-      required Color? textColor,
-      String? tooltip,
-      GestureTapDownCallback? onTapDown}) {
+  Widget buildButton(
+    BuildContext context, {
+    required Color? color,
+    GestureTapCallback? onClick,
+    Widget? icon,
+    BoxBorder? border,
+    required String text,
+    required Color? textColor,
+    String? tooltip,
+    GestureTapDownCallback? onTapDown,
+  }) {
     assert(!(onClick == null && onTapDown == null));
-    Widget textWidget;
-    if (icon != null) {
-      textWidget = Text(
-        translate(text),
-        style: TextStyle(color: textColor),
-        textAlign: TextAlign.center,
-      );
-    } else {
-      textWidget = Expanded(
-        child: Text(
-          translate(text),
-          style: TextStyle(color: textColor),
-          textAlign: TextAlign.center,
-        ),
-      );
-    }
     final borderRadius = BorderRadius.circular(10.0);
-    final btn = Container(
-      height: 28,
-      decoration: BoxDecoration(
-          color: color, borderRadius: borderRadius, border: border),
+    final btn = Material(
+      color: color ?? Colors.transparent,
+      borderRadius: borderRadius,
       child: InkWell(
         borderRadius: borderRadius,
         onTap: () {
@@ -1176,12 +1409,35 @@ class _CmControlPanel extends StatelessWidget {
             onTapDown.call(details);
           });
         },
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Offstage(offstage: icon == null, child: icon).marginOnly(right: 5),
-            textWidget,
-          ],
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            borderRadius: borderRadius,
+            border: border,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                icon,
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  translate(text),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

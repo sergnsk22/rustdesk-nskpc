@@ -11,16 +11,20 @@ Future<void> setWindowsCmWindowBounds(Size size) async {
   }
   final screen = window?.screen;
   if (window == null || screen == null) {
-    await windowManager.setSizeAlignment(size, Alignment.topRight);
+    await windowManager.setSizeAlignment(size, Alignment.center);
     return;
   }
 
-  // Keep monitor coordinates and window dimensions in physical pixels.
+  // Keep monitor coordinates and window dimensions in physical pixels, centered on screen.
   final scaledSize = size * window.scaleFactor;
+  final left =
+      screen.visibleFrame.left + (screen.visibleFrame.width - scaledSize.width) / 2;
+  final top =
+      screen.visibleFrame.top + (screen.visibleFrame.height - scaledSize.height) / 2;
   await windowManager.setBounds(
     Rect.fromLTWH(
-      screen.visibleFrame.right - scaledSize.width,
-      screen.visibleFrame.top,
+      left,
+      top,
       scaledSize.width,
       scaledSize.height,
     ),
