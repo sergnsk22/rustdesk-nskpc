@@ -544,7 +544,7 @@ class _CmHeaderState extends State<_CmHeader>
     }
 
     final typeLabel = _sessionTypeLabel();
-    final formattedId = formatID(client.peerId);
+    final formattedId = _cmFormatId(client.peerId);
     final showSideBtn = client.authorized &&
         (client.type_() == ClientType.remote ||
             client.type_() == ClientType.file ||
@@ -1719,4 +1719,18 @@ class __FileTransferLogPageState extends State<_FileTransferLogPage> {
           )),
     );
   }
+}
+
+
+/// Форматирует ID как "123 456 789" (группы по 3 цифры с конца).
+/// Локальная копия formatID, чтобы файл не зависел от импорта id_formatter.dart.
+String _cmFormatId(String id) {
+  final raw = id.replaceAll(' ', '');
+  if (raw.isEmpty || int.tryParse(raw) == null) return id;
+  final buf = StringBuffer();
+  for (var i = 0; i < raw.length; i++) {
+    if (i > 0 && (raw.length - i) % 3 == 0) buf.write(' ');
+    buf.write(raw[i]);
+  }
+  return buf.toString();
 }
