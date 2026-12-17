@@ -78,32 +78,50 @@ class PasswordStrengthIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final emptyColor = Theme.of(context).brightness == Brightness.dark
+        ? Colors.white.withOpacity(0.12)
+        : const Color(0xFFE2E8F0);
     return Obx(() {
-      var strength = estimatePasswordStrength(password.value);
+      final isEmpty = password.isEmpty;
+      final strength = isEmpty ? 0.0 : estimatePasswordStrength(password.value);
+      final activeColor = _getColor(strength);
       return Row(
         children: [
           Expanded(
-              child: _indicator(
-                  password.isEmpty ? Colors.grey : _getColor(strength))),
+            child: _indicator(isEmpty ? emptyColor : activeColor),
+          ),
+          const SizedBox(width: 6),
           Expanded(
-              child: _indicator(password.isEmpty || strength < weakMedium
-                  ? Colors.grey
-                  : _getColor(strength))),
+            child: _indicator(
+                isEmpty || strength < weakMedium ? emptyColor : activeColor),
+          ),
+          const SizedBox(width: 6),
           Expanded(
-              child: _indicator(password.isEmpty || strength < mediumStrong
-                  ? Colors.grey
-                  : _getColor(strength))),
-          Text(password.isEmpty ? '' : translate(_getLabel(strength)))
-              .marginOnly(left: password.isEmpty ? 0 : 8),
+            child: _indicator(
+                isEmpty || strength < mediumStrong ? emptyColor : activeColor),
+          ),
+          if (!isEmpty)
+            Text(
+              translate(_getLabel(strength)),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: activeColor,
+              ),
+            ).marginOnly(left: 10),
         ],
       );
     });
   }
 
   Widget _indicator(Color color) {
-    return Container(
-      height: 8,
-      color: color,
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      height: 6,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(3),
+      ),
     );
   }
 
@@ -119,11 +137,11 @@ class PasswordStrengthIndicator extends StatelessWidget {
 
   Color _getColor(double strength) {
     if (strength < weakMedium) {
-      return Colors.yellow;
+      return const Color(0xFFE04F5F);
     } else if (strength < mediumStrong) {
-      return Colors.blue;
+      return const Color(0xFFF5853B);
     } else {
-      return Colors.green;
+      return const Color(0xFF27B376);
     }
   }
 }

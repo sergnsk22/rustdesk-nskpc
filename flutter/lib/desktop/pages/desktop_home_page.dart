@@ -917,6 +917,8 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
       (await bind.mainGetCommon(key: "permanent-password-set")) == "true";
   final presetPassword = permanentPasswordSet && !localPasswordSet;
   var canSubmit = false;
+  var obscurePass0 = true;
+  var obscurePass1 = true;
   final RxString rxPass = "".obs;
   final rules = [
     DigitValidationRule(),
@@ -980,103 +982,161 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
       title: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.key, color: MyTheme.accent),
-          Text(translate("Set Password")).paddingOnly(left: 10),
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: MyTheme.accent.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(Icons.key_rounded, color: MyTheme.accent, size: 20),
+          ),
+          Text(
+            translate("Set Password"),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          ).paddingOnly(left: 12),
         ],
       ),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 500),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              height: showStatusTipOnMobile ? 0.0 : 6.0,
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    obscureText: true,
-                    decoration: InputDecoration(
-                        labelText: translate('Password'),
-                        errorText: errMsg0.isNotEmpty ? errMsg0 : null),
-                    controller: p0,
-                    autofocus: true,
-                    onChanged: (value) {
-                      rxPass.value = value.trim();
-                      setState(() {
-                        errMsg0 = '';
-                        updateCanSubmit();
-                      });
-                    },
-                    maxLength: maxLength,
-                  ).workaroundFreezeLinuxMint(),
+        constraints: const BoxConstraints(minWidth: 460),
+        child: Builder(builder: (context) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          final unmetBg =
+              isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFF1F5F9);
+          final unmetFg =
+              isDark ? Colors.white60 : const Color(0xFF64748B);
+          final metBg = const Color(0xFF27B376).withOpacity(isDark ? 0.2 : 0.12);
+          final metFg = const Color(0xFF1F9D66);
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(height: showStatusTipOnMobile ? 0.0 : 8.0),
+              TextField(
+                obscureText: obscurePass0,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
+                  labelText: translate('Password'),
+                  errorText: errMsg0.isNotEmpty ? errMsg0 : null,
+                  counterText: '',
+                  suffixIcon: IconButton(
+                    splashRadius: 18,
+                    icon: Icon(
+                      obscurePass0
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 20,
+                    ),
+                    onPressed: () =>
+                        setState(() => obscurePass0 = !obscurePass0),
+                  ),
                 ),
-              ],
-            ),
-            Row(
-              children: [
-                Expanded(child: PasswordStrengthIndicator(password: rxPass)),
-              ],
-            ).marginOnly(top: 2, bottom: showStatusTipOnMobile ? 2 : 8),
-            SizedBox(
-              height: showStatusTipOnMobile ? 0.0 : 8.0,
-            ),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    obscureText: true,
-                    decoration: InputDecoration(
-                        labelText: translate('Confirmation'),
-                        errorText: errMsg1.isNotEmpty ? errMsg1 : null),
-                    controller: p1,
-                    onChanged: (value) {
-                      setState(() {
-                        errMsg1 = '';
-                        updateCanSubmit();
-                      });
-                    },
-                    maxLength: maxLength,
-                  ).workaroundFreezeLinuxMint(),
+                controller: p0,
+                autofocus: true,
+                onChanged: (value) {
+                  rxPass.value = value.trim();
+                  setState(() {
+                    errMsg0 = '';
+                    updateCanSubmit();
+                  });
+                },
+                maxLength: maxLength,
+              ).workaroundFreezeLinuxMint(),
+              PasswordStrengthIndicator(password: rxPass)
+                  .marginOnly(top: 10, bottom: showStatusTipOnMobile ? 6 : 14),
+              TextField(
+                obscureText: obscurePass1,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => submit(),
+                decoration: InputDecoration(
+                  labelText: translate('Confirmation'),
+                  errorText: errMsg1.isNotEmpty ? errMsg1 : null,
+                  counterText: '',
+                  suffixIcon: IconButton(
+                    splashRadius: 18,
+                    icon: Icon(
+                      obscurePass1
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 20,
+                    ),
+                    onPressed: () =>
+                        setState(() => obscurePass1 = !obscurePass1),
+                  ),
                 ),
-              ],
-            ),
-            if (statusTip.isNotEmpty)
-              Row(
-                children: [
-                  Icon(Icons.info, color: Colors.amber, size: 18)
-                      .marginOnly(right: 6),
-                  Expanded(
-                      child: Text(
-                    statusTip,
-                    style: const TextStyle(fontSize: 13, height: 1.1),
-                  ))
-                ],
-              ).marginOnly(top: 6, bottom: 2),
-            SizedBox(
-              height: showStatusTipOnMobile ? 0.0 : 8.0,
-            ),
-            Obx(() => Wrap(
-                  runSpacing: showStatusTipOnMobile ? 2.0 : 8.0,
-                  spacing: 4,
-                  children: rules.map((e) {
-                    var checked = e.validate(rxPass.value.trim());
-                    return Chip(
-                        label: Text(
-                          e.name,
-                          style: TextStyle(
-                              color: checked
-                                  ? const Color(0xFF0A9471)
-                                  : Color.fromARGB(255, 198, 86, 157)),
+                controller: p1,
+                onChanged: (value) {
+                  setState(() {
+                    errMsg1 = '';
+                    updateCanSubmit();
+                  });
+                },
+                maxLength: maxLength,
+              ).workaroundFreezeLinuxMint(),
+              if (statusTip.isNotEmpty)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline_rounded,
+                              color: Colors.amber, size: 18)
+                          .marginOnly(right: 8),
+                      Expanded(
+                        child: Text(
+                          statusTip,
+                          style: const TextStyle(fontSize: 12.5, height: 1.25),
                         ),
-                        backgroundColor: checked
-                            ? const Color(0xFFD0F7ED)
-                            : Color.fromARGB(255, 247, 205, 232));
-                  }).toList(),
-                ))
-          ],
-        ),
+                      ),
+                    ],
+                  ),
+                ).marginOnly(top: 10),
+              SizedBox(height: showStatusTipOnMobile ? 6.0 : 14.0),
+              Obx(() => Wrap(
+                    runSpacing: 8,
+                    spacing: 8,
+                    children: rules.map((e) {
+                      final checked = e.validate(rxPass.value.trim());
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: checked ? metBg : unmetBg,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              checked
+                                  ? Icons.check_circle_rounded
+                                  : Icons.radio_button_unchecked_rounded,
+                              size: 14,
+                              color: checked ? metFg : unmetFg,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              e.name,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: checked
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: checked ? metFg : unmetFg,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  )),
+            ],
+          );
+        }),
       ),
       actions: (() {
         final cancelButton = dialogButton(
