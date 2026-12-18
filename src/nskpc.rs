@@ -163,29 +163,88 @@ fn migration_marker_path() -> Option<PathBuf> {
 
 /// Однократно при первом запуске (когда `NSKPC-Remote.toml` ещё нет) переносит ID и ключи
 /// из предыдущей версии (`RustDesk` или `NSKPC-Desk`).
-fn migrate_legacy_identity_if_needed() {
-    let dst = config::Config::file();
-    if dst.metadata().map(|m| m.len() > 0).unwrap_or(false) {
+const DATA_MIGRATION_MARKER_FILE: &str = "nskpc_data_migrated.txt";
+
+fn copy_dir_missing_files(src_dir: &Path, dst_dir: &Path) {
+    let Ok(entries) = fs::read_dir(src_dir) else {
+        return;
+    };
+    if fs::create_dir_all(dst_dir).is_err() {
+        return;
+    }
+    for entry in entries.flatten() {
+        let src_path = entry.path();
+        let dst_path = dst_dir.join(entry.file_name());
+        if src_path.is_dir() {
+            copy_dir_missing_files(&src_path, &dst_path);
+        } else if src_path.is_file() && !dst_path.exists() {
+            let _ = fs::copy(&src_path, &dst_path);
+        }
+    }
+}
+
+fn migrate_legacy_data_if_needed(dst: &Path) {
+    let Some(dst_dir) = dst.parent() else {
+        return;
+    };
+    let marker = dst_dir.join(DATA_MIGRATION_MARKER_FILE);
+    if marker.exists() {
         return;
     }
 
-    for (legacy, src) in legacy_config_candidates(&dst) {
-        let Ok(content) = fs::read_to_string(&src) else {
+    for (legacy, src) in legacy_config_candidates(dst) {
+        let Some(src_dir) = src.parent() else {
             continue;
         };
-        if !has_legacy_id(&content) {
+        if !src_dir.is_dir() {
             continue;
         }
-        if let Some(parent) = dst.parent() {
-            if fs::create_dir_all(parent).is_err() {
-                return;
+        let has_peers = src_dir.join("peers").is_dir();
+        let has_cfg2 = src_dir.join(format!("{legacy}2.toml")).is_file();
+        let has_local = src_dir.join(format!("{legacy}_local.toml")).is_file();
+        if !has_peers && !has_cfg2 && !has_local {
+            continue;
+        }
+        if fs::create_dir_all(dst_dir).is_err() {
+            return;
+        }
+        if has_peers {
+            copy_dir_missing_files(&src_dir.join("peers"), &dst_dir.join("peers"));
+        }
+        for suffix in ["2.toml", "_local.toml", "_ab.toml", "_group.toml"] {
+            let src_file = src_dir.join(format!("{legacy}{suffix}"));
+            let dst_file = dst_dir.join(format!("{APP_NAME}{suffix}"));
+            if src_file.is_file() && !dst_file.metadata().map(|m| m.len() > 0).unwrap_or(false) {
+                let _ = fs::copy(&src_file, &dst_file);
             }
-            if fs::copy(&src, &dst).is_ok() {
-                let _ = fs::write(parent.join(MIGRATION_MARKER_FILE), legacy);
-                return;
+        }
+        let _ = fs::write(&marker, legacy);
+        return;
+    }
+}
+
+fn migrate_legacy_identity_if_needed() {
+    let dst = config::Config::file();
+    if !dst.metadata().map(|m| m.len() > 0).unwrap_or(false) {
+        for (legacy, src) in legacy_config_candidates(&dst) {
+            let Ok(content) = fs::read_to_string(&src) else {
+                continue;
+            };
+            if !has_legacy_id(&content) {
+                continue;
+            }
+            if let Some(parent) = dst.parent() {
+                if fs::create_dir_all(parent).is_err() {
+                    break;
+                }
+                if fs::copy(&src, &dst).is_ok() {
+                    let _ = fs::write(parent.join(MIGRATION_MARKER_FILE), legacy);
+                    break;
+                }
             }
         }
     }
+    migrate_legacy_data_if_needed(&dst);
 }
 
 #[cfg(target_os = "windows")]
