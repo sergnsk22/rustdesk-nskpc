@@ -872,6 +872,16 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
     }
     if (!isWeb) toolbarItems.add(_RecordMenu());
+    if (isDesktop && widget.ffi.connType == ConnType.defaultConn) {
+      toolbarItems.add(_NskpcFileTransferButton(
+        id: widget.id,
+        ffi: widget.ffi,
+      ));
+      toolbarItems.add(_NskpcTerminalButton(
+        id: widget.id,
+        ffi: widget.ffi,
+      ));
+    }
     if (!isWeb && widget.ffi.connType == ConnType.defaultConn) {
       toolbarItems.add(_NskpcTelemetryPill(
         id: widget.id,
@@ -4070,6 +4080,117 @@ class _NskpcTelemetryPillState extends State<_NskpcTelemetryPill> {
                   ),
           ),
         ),
+      );
+    });
+  }
+}
+
+bool _nskpcPeerSupportsTerminal(PeerInfo pi) {
+  if (!pi.isSet.value) return false;
+  if (pi.platform == kPeerPlatformAndroid ||
+      pi.platform.toLowerCase() == 'ios') {
+    return false;
+  }
+  final parts = pi.version.split('.');
+  if (parts.length < 2) return false;
+  final major =
+      int.tryParse(parts[0].replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+  final minor =
+      int.tryParse(parts[1].replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+  return major > 1 || (major == 1 && minor >= 4);
+}
+
+class _NskpcFileTransferButton extends StatelessWidget {
+  final String id;
+  final FFI ffi;
+
+  const _NskpcFileTransferButton({
+    Key? key,
+    required this.id,
+    required this.ffi,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return _IconMenuButton(
+      icon: const SizedBox(
+        width: _ToolbarTheme.buttonSize,
+        height: _ToolbarTheme.buttonSize,
+        child: Center(
+          child: Icon(
+            Icons.folder_rounded,
+            color: Colors.white,
+            size: 19,
+          ),
+        ),
+      ),
+      tooltip: translate('Transfer file'),
+      onPressed: () {
+        final connToken = bind.sessionGetConnToken(sessionId: ffi.sessionId);
+        connect(
+          context,
+          id,
+          loginMethod: bind.sessionGetCommonSync(
+                  sessionId: ffi.sessionId, key: 'login_method', param: '') ??
+              '',
+          isFileTransfer: true,
+          connToken: connToken,
+        );
+      },
+      color: _ToolbarTheme.blueColor,
+      hoverColor: _ToolbarTheme.hoverBlueColor,
+    );
+  }
+}
+
+class _NskpcTerminalButton extends StatelessWidget {
+  final String id;
+  final FFI ffi;
+
+  const _NskpcTerminalButton({
+    Key? key,
+    required this.id,
+    required this.ffi,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final pi = ffi.ffiModel.pi;
+    return Obx(() {
+      if (bind.mainGetBuildinOption(key: kOptionHideToolbarTerminal) == 'Y' ||
+          isTerminalMenuHidden() ||
+          !_nskpcPeerSupportsTerminal(pi)) {
+        return const Offstage();
+      }
+      return _IconMenuButton(
+        icon: const SizedBox(
+          width: _ToolbarTheme.buttonSize,
+          height: _ToolbarTheme.buttonSize,
+          child: Center(
+            child: Icon(
+              Icons.terminal_rounded,
+              color: Colors.white,
+              size: 19,
+            ),
+          ),
+        ),
+        tooltip: translate('Terminal'),
+        onPressed: () {
+          final connToken = bind.sessionGetConnToken(sessionId: ffi.sessionId);
+          connect(
+            context,
+            id,
+            loginMethod: bind.sessionGetCommonSync(
+                    sessionId: ffi.sessionId,
+                    key: 'login_method',
+                    param: '') ??
+                '',
+            isTerminal: true,
+            connToken: connToken,
+          );
+        },
+        color: _ToolbarTheme.blueColor,
+        hoverColor: _ToolbarTheme.hoverBlueColor,
       );
     });
   }
