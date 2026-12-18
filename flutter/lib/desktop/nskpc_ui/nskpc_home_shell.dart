@@ -529,79 +529,204 @@ class NskpcHomeShellState extends State<NskpcHomeShell> with WindowListener {
     final ver = dynamicVersionText;
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        title: Row(
-          children: [
-            const Icon(Icons.info_outline_rounded,
-                color: NskpcColors.bluePrimary, size: 22),
-            const SizedBox(width: 8),
-            Text(
-              'О программе ${NskpcBrand.appTitle}',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${NskpcBrand.appTitle}${ver.isNotEmpty ? ' ($ver)' : ''}',
-                style:
-                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                '${NskpcBrand.companySubtitle} · ${NskpcBrand.businessSlogan}',
-                style: TextStyle(fontSize: 12.5),
-              ),
-              const Divider(height: 22),
-              const Text(
-                '${NskpcBrand.basedOnRustDesk}, Copyright © Purslane Tech Pte. Ltd.',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                NskpcBrand.licenseNotice,
-                style: TextStyle(fontSize: 12),
-              ),
-              const SizedBox(height: 12),
-              InkWell(
-                onTap: () => openUrl(NskpcBrand.siteMainUrl),
-                child: const Text(
-                  NskpcBrand.siteMainLabel,
-                  style: TextStyle(
-                    color: NskpcColors.bluePrimary,
-                    decoration: TextDecoration.underline,
-                    fontSize: 12.5,
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        final isDark = theme.brightness == Brightness.dark;
+        final mutedColor =
+            isDark ? Colors.white.withOpacity(0.65) : const Color(0xFF5A6577);
+        final cardBg =
+            isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF4F7FB);
+        final cardBorder =
+            isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE3EAF3);
+
+        return Dialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset(
+                          'assets/icon.png',
+                          width: 44,
+                          height: 44,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: NskpcColors.bluePrimary.withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(
+                              Icons.desktop_windows_rounded,
+                              color: NskpcColors.bluePrimary,
+                              size: 24,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    NskpcBrand.appTitle,
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (ver.isNotEmpty) ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: NskpcColors.bluePrimary
+                                          .withOpacity(0.12),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      ver,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: NskpcColors.bluePrimary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              NskpcBrand.businessSlogan,
+                              style: TextStyle(fontSize: 12.5, color: mutedColor),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ),
+                  const SizedBox(height: 14),
+                  Text(
+                    NskpcBrand.companySubtitle,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.4,
+                      color: mutedColor,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: cardBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          '${NskpcBrand.basedOnRustDesk}, Copyright \u00A9 Purslane Tech Pte. Ltd.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          NskpcBrand.licenseNotice,
+                          style: TextStyle(fontSize: 11.5, color: mutedColor),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      InkWell(
+                        onTap: () => openUrl(NskpcBrand.siteMainUrl),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: NskpcColors.bluePrimary.withOpacity(0.08),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.language_rounded,
+                                  size: 15, color: NskpcColors.bluePrimary),
+                              SizedBox(width: 6),
+                              Text(
+                                NskpcBrand.siteMainLabel,
+                                style: TextStyle(
+                                  color: NskpcColors.bluePrimary,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                              SizedBox(width: 4),
+                              Icon(Icons.open_in_new_rounded,
+                                  size: 13, color: NskpcColors.bluePrimary),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      if (!bind.isDisableSettings()) ...[
+                        TextButton(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            DesktopTabPage.onAddSetting();
+                          },
+                          child: Text(translate('Settings')),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      ElevatedButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: NskpcColors.bluePrimary,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 18, vertical: 10),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                        ),
+                        child: Text(translate('OK')),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
-        actions: [
-          if (!bind.isDisableSettings())
-            TextButton(
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                DesktopTabPage.onAddSetting();
-              },
-              child: Text(translate('Settings')),
             ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: NskpcColors.bluePrimary,
-              foregroundColor: Colors.white,
-            ),
-            child: Text(translate('OK')),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
