@@ -7250,10 +7250,13 @@ mod raii {
         }
 
         pub fn has_active_remote_for_session(key: &SessionKey) -> bool {
+            if key.peer_id.is_empty() {
+                return false;
+            }
             let conns = AUTHED_CONNS.lock().unwrap();
             conns
                 .iter()
-                .any(|c| c.conn_type == AuthConnType::Remote && &c.session_key == key)
+                .any(|c| c.conn_type == AuthConnType::Remote && c.session_key.peer_id == key.peer_id)
         }
 
         pub fn new(
