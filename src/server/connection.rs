@@ -3197,7 +3197,14 @@ impl Connection<'_> {
             #[cfg(not(windows))]
             let pre_approved = false;
 
-            if pre_approved {
+            let is_auxiliary_session = self.file_transfer.is_some()
+                || self.terminal
+                || self.view_camera
+                || !self.port_forward_address.is_empty();
+            let auto_approve_auxiliary = is_auxiliary_session
+                && raii::AuthedConnID::has_active_remote_for_session(&self.session_key());
+
+            if pre_approved || auto_approve_auxiliary {
                 if !self.send_logon_response_and_keep_alive().await {
                     return false;
                 }
@@ -7240,6 +7247,13 @@ mod raii {
             conns
                 .iter()
                 .any(|c| Self::is_newer_session_remote(c, id, key))
+        }
+
+        pub fn has_active_remote_for_session(key: &SessionKey) -> bool {
+            let conns = AUTHED_CONNS.lock().unwrap();
+            conns
+                .iter()
+                .any(|c| c.conn_type == AuthConnType::Remote && &c.session_key == key)
         }
 
         pub fn new(
