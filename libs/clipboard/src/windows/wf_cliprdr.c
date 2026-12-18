@@ -1966,15 +1966,23 @@ UINT try_reset_event(HANDLE event)
 	}
 }
 
+static volatile LONG g_cliprdr_wait_gen = 0;
+
 UINT wait_response_event(UINT32 connID, wfClipboard *clipboard, HANDLE event, BOOL* recvedFlag, void **data)
 {
 	UINT rc = ERROR_SUCCESS;
+	LONG startGen = InterlockedCompareExchange(&g_cliprdr_wait_gen, 0, 0);
 	clipboard->context->IsStopped = FALSE;
 	DWORD waitOnceTimeoutMillis = 50;
 	int waitCount = 1000 * clipboard->context->ResponseWaitTimeoutSecs / waitOnceTimeoutMillis;
 	int i = 0;
 	for (; i < waitCount; i++)
 	{
+		if (InterlockedCompareExchange(&g_cliprdr_wait_gen, 0, 0) != startGen)
+		{
+		ResetEvent(event);
+		return ERROR_INTERNAL_ERROR;
+		}
 		DWORD waitRes = WaitForSingleObject(event, waitOnceTimeoutMillis);
 		if (waitRes == WAIT_TIMEOUT && clipboard->context->IsStopped == FALSE)
 		{
@@ -3098,6 +3106,7 @@ static UINT wf_cliprdr_server_format_list(CliprdrClientContext *context,
 	if (!clipboard)
 		return ERROR_INTERNAL_ERROR;
 
+	InterlockedIncrement(&g_cliprdr_wait_gen);
 	AcquireSRWLockExclusive(&clipboard->format_map_lock);
 	if (!clear_format_map(clipboard))
 		goto unlock_fail;
