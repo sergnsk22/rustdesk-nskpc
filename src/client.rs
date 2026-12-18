@@ -1459,6 +1459,9 @@ impl Client {
             if connect_timeout < MIN {
                 connect_timeout = MIN;
             }
+            if !relay_server.is_empty() && connect_timeout > 3000 {
+                connect_timeout = 3000;
+            }
         }
         log::info!("peer address: {}, timeout: {}", peer, connect_timeout);
         let start = std::time::Instant::now();
