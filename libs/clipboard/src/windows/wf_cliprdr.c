@@ -577,6 +577,8 @@ static ULONG STDMETHODCALLTYPE CliprdrStream_Release(IStream *This)
 	}
 }
 
+static SRWLOCK g_cliprdr_file_req_lock = SRWLOCK_INIT;
+
 static HRESULT STDMETHODCALLTYPE CliprdrStream_Read(IStream *This, void *pv, ULONG cb,
 													ULONG *pcbRead)
 {
@@ -599,44 +601,49 @@ static HRESULT STDMETHODCALLTYPE CliprdrStream_Read(IStream *This, void *pv, ULO
 	if (cb > WF_CLIPRDR_MAX_RANGE_READ)
 		return wf_cliprdr_stream_read_split(This, (BYTE *)pv, cb, pcbRead);
 
-	ret = cliprdr_send_request_filecontents(clipboard, instance->m_connID, instance->m_streamId,
-											instance->m_clipDataId, instance->m_lIndex,
-											FILECONTENTS_RANGE, instance->m_lOffset.HighPart,
-											instance->m_lOffset.LowPart, cb);
+	AcquireSRWLockExclusive(&g_cliprdr_file_req_lock);
+ret = cliprdr_send_request_filecontents(clipboard, instance->m_connID, instance->m_streamId,
+instance->m_clipDataId, instance->m_lIndex,
+FILECONTENTS_RANGE, instance->m_lOffset.HighPart,
+instance->m_lOffset.LowPart, cb);
 
-	if (ret != CHANNEL_RC_OK)
-	{
-		free(clipboard->req_fdata);
-		clipboard->req_fdata = NULL;
-		return E_FAIL;
-	}
+if (ret != CHANNEL_RC_OK)
+{
+free(clipboard->req_fdata);
+clipboard->req_fdata = NULL;
+ReleaseSRWLockExclusive(&g_cliprdr_file_req_lock);
+return E_FAIL;
+}
 
-	if (clipboard->req_fsize > cb)
-	{
-		free(clipboard->req_fdata);
-		clipboard->req_fdata = NULL;
-		return STG_E_READFAULT;
-	}
+UINT32 read_size = clipboard->req_fsize;
+if (read_size > cb)
+{
+free(clipboard->req_fdata);
+clipboard->req_fdata = NULL;
+ReleaseSRWLockExclusive(&g_cliprdr_file_req_lock);
+return STG_E_READFAULT;
+}
 
-	if (clipboard->req_fdata)
-	{
-		CopyMemory(pv, clipboard->req_fdata, clipboard->req_fsize);
-		free(clipboard->req_fdata);
-		clipboard->req_fdata = NULL;
-	}
+if (clipboard->req_fdata)
+{
+CopyMemory(pv, clipboard->req_fdata, read_size);
+free(clipboard->req_fdata);
+clipboard->req_fdata = NULL;
+}
+ReleaseSRWLockExclusive(&g_cliprdr_file_req_lock);
 
-	*pcbRead = clipboard->req_fsize;
-	// Check overflow, can not be a real case
-	if ((instance->m_lOffset.QuadPart + clipboard->req_fsize) < instance->m_lOffset.QuadPart) {
-		// It's better to crash to release the explorer.exe
-		// This is a critical error, because the explorer is waiting for the data
-		// and the m_lOffset is wrong(overflowed)
-		return S_FALSE;
-	}
-	instance->m_lOffset.QuadPart += clipboard->req_fsize;
+*pcbRead = read_size;
+// Check overflow, can not be a real case
+if ((instance->m_lOffset.QuadPart + read_size) < instance->m_lOffset.QuadPart) {
+// It's better to crash to release the explorer.exe
+// This is a critical error, because the explorer is waiting for the data
+// and the m_lOffset is wrong(overflowed)
+return S_FALSE;
+}
+instance->m_lOffset.QuadPart += read_size;
 
-	if (clipboard->req_fsize < cb)
-		return S_FALSE;
+if (read_size < cb)
+return S_FALSE;
 
 	return S_OK;
 }
@@ -860,32 +867,34 @@ static CliprdrStream *CliprdrStream_New(UINT32 connID, ULONG index, void *pData,
 
 			if (((instance->m_Dsc.dwFlags & FD_FILESIZE) == 0) && !isDir)
 			{
-				/* get content size of this stream */
-				if (cliprdr_send_request_filecontents(clipboard, instance->m_connID, instance->m_streamId,
-													  instance->m_clipDataId, instance->m_lIndex,
-													  FILECONTENTS_SIZE, 0, 0, 8) == CHANNEL_RC_OK)
-				{
-					success = TRUE;
-				}
+				AcquireSRWLockExclusive(&g_cliprdr_file_req_lock);
+/* get content size of this stream */
+if (cliprdr_send_request_filecontents(clipboard, instance->m_connID, instance->m_streamId,
+  instance->m_clipDataId, instance->m_lIndex,
+  FILECONTENTS_SIZE, 0, 0, 8) == CHANNEL_RC_OK)
+{
+success = TRUE;
+}
 
-				if (clipboard->req_fdata != NULL && clipboard->req_fsize >= sizeof(LONGLONG))
-				{
-					LONGLONG sz = 0;
-					CopyMemory(&sz, clipboard->req_fdata, sizeof(sz));
-					if (sz < 0)
-						success = FALSE;
-					else
-						instance->m_lSize.QuadPart = sz;
-				}
-				else
-				{
-					success = FALSE;
-				}
-				if (clipboard->req_fdata)
-				{
-					free(clipboard->req_fdata);
-					clipboard->req_fdata = NULL;
-				}
+if (clipboard->req_fdata != NULL && clipboard->req_fsize >= sizeof(LONGLONG))
+{
+LONGLONG sz = 0;
+CopyMemory(&sz, clipboard->req_fdata, sizeof(sz));
+if (sz < 0)
+success = FALSE;
+else
+instance->m_lSize.QuadPart = sz;
+}
+else
+{
+success = FALSE;
+}
+if (clipboard->req_fdata)
+{
+free(clipboard->req_fdata);
+clipboard->req_fdata = NULL;
+}
+ReleaseSRWLockExclusive(&g_cliprdr_file_req_lock);
 			}
 			else {
 				instance->m_lSize.QuadPart =
@@ -1966,23 +1975,15 @@ UINT try_reset_event(HANDLE event)
 	}
 }
 
-static volatile LONG g_cliprdr_wait_gen = 0;
-
 UINT wait_response_event(UINT32 connID, wfClipboard *clipboard, HANDLE event, BOOL* recvedFlag, void **data)
 {
 	UINT rc = ERROR_SUCCESS;
-	LONG startGen = InterlockedCompareExchange(&g_cliprdr_wait_gen, 0, 0);
 	clipboard->context->IsStopped = FALSE;
 	DWORD waitOnceTimeoutMillis = 50;
 	int waitCount = 1000 * clipboard->context->ResponseWaitTimeoutSecs / waitOnceTimeoutMillis;
 	int i = 0;
 	for (; i < waitCount; i++)
 	{
-		if (InterlockedCompareExchange(&g_cliprdr_wait_gen, 0, 0) != startGen)
-		{
-		ResetEvent(event);
-		return ERROR_INTERNAL_ERROR;
-		}
 		DWORD waitRes = WaitForSingleObject(event, waitOnceTimeoutMillis);
 		if (waitRes == WAIT_TIMEOUT && clipboard->context->IsStopped == FALSE)
 		{
@@ -3106,7 +3107,6 @@ static UINT wf_cliprdr_server_format_list(CliprdrClientContext *context,
 	if (!clipboard)
 		return ERROR_INTERNAL_ERROR;
 
-	InterlockedIncrement(&g_cliprdr_wait_gen);
 	AcquireSRWLockExclusive(&clipboard->format_map_lock);
 	if (!clear_format_map(clipboard))
 		goto unlock_fail;
