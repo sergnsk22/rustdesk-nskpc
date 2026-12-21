@@ -1097,11 +1097,20 @@ class FfiModel with ChangeNotifier {
           closeConnection();
         };
       }
+      final peerLabel = _pi.hostname.isNotEmpty
+          ? _pi.hostname
+          : (parent.target?.id ?? '');
+      final canManualRetry =
+          !hasRetry && title == "Connection Error" && !type.contains("custom");
       msgBox(sessionId, type, title, text, link, dialogManager,
           hasCancel: hasCancel,
           reconnect: hasRetry ? reconnect : null,
           reconnectTimeout: hasRetry ? _reconnects : null,
-          onSubmit: onSubmit);
+          onSubmit: onSubmit,
+          peerLabel: peerLabel.isNotEmpty ? peerLabel : null,
+          onManualRetry: canManualRetry
+              ? () => reconnect(dialogManager, sessionId, false)
+              : null);
     }
     _timer?.cancel();
     if (hasRetry) {

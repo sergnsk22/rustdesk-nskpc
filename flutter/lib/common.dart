@@ -1135,6 +1135,14 @@ class CustomAlertDialog extends StatelessWidget {
           ? Center(child: content)
           : AlertDialog(
               scrollable: true,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? Colors.white.withOpacity(0.10)
+                      : const Color(0xFFE3EAF3),
+                ),
+              ),
               title: title,
               content: ConstrainedBox(
                 constraints: contentBoxConstraints,
@@ -1194,13 +1202,69 @@ Widget createDialogContent(String text) {
   );
 }
 
+const Color _nskpcBluePrimary = Color(0xFF1E62D0);
+
+Widget _nskpcPrimaryButton(
+  String text, {
+  required VoidCallback? onPressed,
+  IconData? icon,
+}) {
+  final style = ElevatedButton.styleFrom(
+    backgroundColor: _nskpcBluePrimary,
+    foregroundColor: Colors.white,
+    elevation: 0,
+    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+  );
+  if (icon != null) {
+    return ElevatedButton.icon(
+      onPressed: onPressed,
+      style: style,
+      icon: Icon(icon, size: 16),
+      label: Text(text),
+    );
+  }
+  return ElevatedButton(
+    onPressed: onPressed,
+    style: style,
+    child: Text(text),
+  );
+}
+
+Widget _nskpcSecondaryButton(
+  String text, {
+  required VoidCallback? onPressed,
+}) {
+  return Builder(
+    builder: (context) {
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      return OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: isDark ? Colors.white70 : const Color(0xFF334155),
+          side: BorderSide(
+            color: isDark
+                ? Colors.white.withOpacity(0.18)
+                : const Color(0xFFCBD5E1),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        child: Text(text),
+      );
+    },
+  );
+}
+
 void msgBox(SessionID sessionId, String type, String title, String text,
     String link, OverlayDialogManager dialogManager,
     {bool? hasCancel,
     ReconnectHandle? reconnect,
     int? reconnectTimeout,
     VoidCallback? onSubmit,
-    int? submitTimeout}) {
+    int? submitTimeout,
+    String? peerLabel,
+    VoidCallback? onManualRetry}) {
   dialogManager.dismissAll();
   if (type.contains('insecure-connection')) {
     Future<void> closeSession() async {
@@ -1227,14 +1291,12 @@ void msgBox(SessionID sessionId, String type, String title, String text,
     dialogManager.show(
       (setState, close, context) => CustomAlertDialog(
         title: null,
-        content: SelectionArea(child: msgboxContent(type, title, text)),
+        content: SelectionArea(
+          child: msgboxContent(type, title, text, peerLabel: peerLabel),
+        ),
         actions: [
-          dialogButton(
-            'Continue',
-            onPressed: continueSession,
-            isOutline: true,
-          ),
-          dialogButton('Disconnect', onPressed: closeSession),
+          _nskpcSecondaryButton(translate('Continue'), onPressed: continueSession),
+          _nskpcPrimaryButton(translate('Disconnect'), onPressed: closeSession),
         ],
         onSubmit: closeSession,
         onCancel: closeSession,
@@ -1270,32 +1332,55 @@ void msgBox(SessionID sessionId, String type, String title, String text,
 
   if (type != "connecting" && type != "success" && !type.contains("nook")) {
     hasOk = true;
-    late final Widget btn;
     if (submitTimeout != null) {
-      btn = _CountDownButton(
-        text: 'OK',
-        second: submitTimeout,
-        onPressed: submit,
-        submitOnTimeout: true,
+      buttons.insert(
+        0,
+        _CountDownButton(
+          text: 'OK',
+          second: submitTimeout,
+          onPressed: submit,
+          submitOnTimeout: true,
+        ),
+      );
+    } else if (onManualRetry != null) {
+      buttons.insert(
+        0,
+        _nskpcPrimaryButton(
+          translate('Retry'),
+          icon: Icons.refresh_rounded,
+          onPressed: onManualRetry,
+        ),
+      );
+      buttons.insert(
+        0,
+        _nskpcSecondaryButton(translate('Close'), onPressed: submit),
       );
     } else {
-      btn = dialogButton('OK', onPressed: submit);
+      buttons.insert(
+        0,
+        _nskpcPrimaryButton(translate('OK'), onPressed: submit),
+      );
     }
-    buttons.insert(0, btn);
   }
   hasCancel ??= !type.contains("error") &&
       !type.contains("nocancel") &&
       type != "restarting";
   if (hasCancel) {
     buttons.insert(
-        0, dialogButton('Cancel', onPressed: cancel, isOutline: true));
+      0,
+      _nskpcSecondaryButton(translate('Cancel'), onPressed: cancel),
+    );
   }
   if (type.contains("hasclose")) {
     buttons.insert(
-        0,
-        dialogButton('Close', onPressed: () {
+      0,
+      _nskpcSecondaryButton(
+        translate('Close'),
+        onPressed: () {
           dialogManager.dismissAll();
-        }));
+        },
+      ),
+    );
   }
   if (reconnect != null &&
       title == "Connection Error" &&
@@ -1321,10 +1406,12 @@ void msgBox(SessionID sessionId, String type, String title, String text,
   dialogManager.show(
     (setState, close, context) => CustomAlertDialog(
       title: null,
-      content: SelectionArea(child: msgboxContent(type, title, text)),
+      content: SelectionArea(
+        child: msgboxContent(type, title, text, peerLabel: peerLabel),
+      ),
       actions: buttons,
       onSubmit: hasOk ? submit : null,
-      onCancel: hasCancel == true ? cancel : null,
+      onCancel: hasCancel == true ? cancel : (onManualRetry != null ? submit : null),
     ),
     tag: '$sessionId-$type-$title-$text-$link',
   );
@@ -1332,44 +1419,133 @@ void msgBox(SessionID sessionId, String type, String title, String text,
 
 Color? _msgboxColor(String type) {
   if (type == "input-password" || type == "custom-os-password") {
-    return Color(0xFFAD448E);
+    return _nskpcBluePrimary;
   }
   if (type.contains("success")) {
-    return Color(0xFF32bea6);
+    return const Color(0xFF16A34A);
   }
   if (type.contains("error") || type == "re-input-password") {
-    return Color(0xFFE04F5F);
+    return const Color(0xFFDC3545);
   }
-  return Color(0xFF2C8CFF);
+  return _nskpcBluePrimary;
 }
 
 Widget msgboxIcon(String type) {
   IconData? iconData;
   if (type.contains("error") || type == "re-input-password") {
-    iconData = Icons.cancel;
+    iconData = Icons.error_outline_rounded;
   }
   if (type.contains("success")) {
-    iconData = Icons.check_circle;
+    iconData = Icons.check_circle_outline_rounded;
   }
   if (type == "wait-uac" || type == "wait-remote-accept-nook") {
-    iconData = Icons.hourglass_top;
+    iconData = Icons.hourglass_top_rounded;
   }
   if (type == 'on-uac' || type == 'on-foreground-elevated') {
-    iconData = Icons.admin_panel_settings;
+    iconData = Icons.admin_panel_settings_outlined;
   }
   if (type.contains('info')) {
-    iconData = Icons.info;
+    iconData = Icons.info_outline_rounded;
   }
   if (iconData != null) {
-    return Icon(iconData, size: 50, color: _msgboxColor(type))
-        .marginOnly(right: 16);
+    final accent = _msgboxColor(type) ?? _nskpcBluePrimary;
+    return Builder(
+      builder: (context) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return Container(
+          width: 44,
+          height: 44,
+          margin: const EdgeInsets.only(right: 14),
+          decoration: BoxDecoration(
+            color: accent.withOpacity(isDark ? 0.18 : 0.10),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: accent.withOpacity(0.22)),
+          ),
+          child: Icon(iconData, size: 24, color: accent),
+        );
+      },
+    );
   }
 
-  return Offstage();
+  return const Offstage();
+}
+
+String? _nskpcConnectionErrorHint(String rawText, String translatedText) {
+  final combined = '${rawText.toLowerCase()} ${translatedText.toLowerCase()}';
+  if (combined.contains('offline') || combined.contains('РЅРµ РІ СЃРµС‚Рё')) {
+    return 'РџСЂРѕРІРµСЂСЊС‚Рµ, РІРєР»СЋС‡С‘РЅ Р»Рё СѓРґР°Р»С‘РЅРЅС‹Р№ РџРљ, РµСЃС‚СЊ Р»Рё РёРЅС‚РµСЂРЅРµС‚ Рё Р·Р°РїСѓС‰РµРЅР° Р»Рё СЃР»СѓР¶Р±Р° NSKPC Р”РѕСЃС‚СѓРї.';
+  }
+  if (combined.contains('does not exist') || combined.contains('РЅРµ СЃСѓС‰РµСЃС‚РІСѓРµС‚')) {
+    return 'РџСЂРѕРІРµСЂСЊС‚Рµ РїСЂР°РІРёР»СЊРЅРѕСЃС‚СЊ РІРІРµРґС‘РЅРЅРѕРіРѕ ID СѓСЃС‚СЂРѕР№СЃС‚РІР°.';
+  }
+  if (combined.contains('deadline') ||
+      combined.contains('timed out') ||
+      combined.contains('С‚Р°Р№Рј-Р°СѓС‚') ||
+      combined.contains('РІСЂРµРјСЏ РѕР¶РёРґР°РЅРёСЏ')) {
+    return 'РЎРµСЂРІРµСЂ РёР»Рё СѓРґР°Р»С‘РЅРЅС‹Р№ РџРљ РЅРµ РѕС‚РІРµС‚РёР»Рё РІРѕРІСЂРµРјСЏ. РџСЂРѕРІРµСЂСЊС‚Рµ СЃРµС‚СЊ Рё РЅР°СЃС‚СЂРѕР№РєРё Р±СЂР°РЅРґРјР°СѓСЌСЂР°.';
+  }
+  if (combined.contains('refused') ||
+      combined.contains('rejected') ||
+      combined.contains('РѕС‚РєР»РѕРЅРµРЅ')) {
+    return 'РџРѕРґРєР»СЋС‡РµРЅРёРµ РѕС‚РєР»РѕРЅРµРЅРѕ СѓРґР°Р»С‘РЅРЅРѕР№ СЃС‚РѕСЂРѕРЅРѕР№ РёР»Рё РѕРіСЂР°РЅРёС‡РµРЅРѕ РЅР°СЃС‚СЂРѕР№РєР°РјРё РґРѕСЃС‚СѓРїР°.';
+  }
+  return null;
+}
+
+class _NskpcCopyErrorButton extends StatefulWidget {
+  final String copyText;
+  const _NskpcCopyErrorButton({required this.copyText});
+
+  @override
+  State<_NskpcCopyErrorButton> createState() => _NskpcCopyErrorButtonState();
+}
+
+class _NskpcCopyErrorButtonState extends State<_NskpcCopyErrorButton> {
+  bool _copied = false;
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _copy() {
+    Clipboard.setData(ClipboardData(text: widget.copyText));
+    _timer?.cancel();
+    setState(() => _copied = true);
+    _timer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final color = _copied
+        ? const Color(0xFF16A34A)
+        : (isDark ? Colors.white60 : const Color(0xFF64748B));
+    return Tooltip(
+      message: _copied ? 'РЎРєРѕРїРёСЂРѕРІР°РЅРѕ' : 'РљРѕРїРёСЂРѕРІР°С‚СЊ С‚РµРєСЃС‚ РѕС€РёР±РєРё',
+      child: InkWell(
+        onTap: _copy,
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Icon(
+            _copied ? Icons.check_rounded : Icons.copy_rounded,
+            size: 16,
+            color: color,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // title should be null
-Widget msgboxContent(String type, String title, String text) {
+Widget msgboxContent(String type, String title, String text,
+    {String? peerLabel}) {
   String translateText(String text) {
     if (text.indexOf('Failed') == 0 && text.indexOf(': ') > 0) {
       List<String> words = text.split(': ');
@@ -1390,23 +1566,140 @@ Widget msgboxContent(String type, String title, String text) {
     return text;
   }
 
-  return Row(
-    children: [
-      msgboxIcon(type),
-      Expanded(
+  final translatedTitle = translate(title);
+  final translatedBody = translateText(text);
+  final isError = type.contains("error") || type == "re-input-password";
+  final hint = isError ? _nskpcConnectionErrorHint(text, translatedBody) : null;
+  final trimmedPeer = peerLabel?.trim() ?? '';
+  final displayPeer = trimmedPeer.isEmpty
+      ? null
+      : (RegExp(r'^\d{6,}$').hasMatch(trimmedPeer)
+          ? formatID(trimmedPeer)
+          : trimmedPeer);
+  final copyPayload = displayPeer != null
+      ? '$translatedTitle ($displayPeer): $translatedBody'
+      : '$translatedTitle: $translatedBody';
+
+  return Builder(
+    builder: (context) {
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final mutedColor =
+          isDark ? Colors.white.withOpacity(0.68) : const Color(0xFF5A6577);
+      final cardBg =
+          isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF4F7FB);
+      final cardBorder =
+          isDark ? Colors.white.withOpacity(0.08) : const Color(0xFFE3EAF3);
+
+      return ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 340, maxWidth: 440),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              translate(title),
-              style: TextStyle(fontSize: 21),
-            ).marginOnly(bottom: 10),
-            createDialogContent(translateText(text)),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                msgboxIcon(type),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              translatedTitle,
+                              style: const TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          if (isError && translatedTitle.isNotEmpty)
+                            _NskpcCopyErrorButton(copyText: copyPayload),
+                        ],
+                      ),
+                      if (displayPeer != null) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: cardBg,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: cardBorder),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.desktop_windows_rounded,
+                                  size: 13, color: mutedColor),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  displayPeer,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: mutedColor,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      createDialogContent(translatedBody),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (hint != null) ...[
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: cardBorder),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 1),
+                      child: Icon(
+                        Icons.lightbulb_outline_rounded,
+                        size: 16,
+                        color: _nskpcBluePrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        hint,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.35,
+                          color: mutedColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
-      ),
-    ],
-  ).marginOnly(bottom: 12);
+      );
+    },
+  ).marginOnly(bottom: 6);
 }
 
 void msgBoxCommon(OverlayDialogManager dialogManager, String title,
