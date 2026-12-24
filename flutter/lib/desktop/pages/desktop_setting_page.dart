@@ -610,6 +610,50 @@ class _GeneralState extends State<_General> {
           kOptionEnableCheckUpdate,
           isServer: false,
         ),
+      if (!isWeb)
+        Tooltip(
+          message:
+              'Р•СЃР»Рё ID РЅРµ РЅР°Р№РґРµРЅ РЅР° СЃРµСЂРІРµСЂРµ NSKPC РёР»Рё РЅРµС‚ РїРѕРґРєР»СЋС‡РµРЅРёСЏ, Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё РїСЂРѕР±РѕРІР°С‚СЊ РїСѓР±Р»РёС‡РЅС‹Р№ СЃРµСЂРІРµСЂ RustDesk (РґР»СЏ РєР»РёРµРЅС‚РѕРІ СЃ РєР»Р°СЃСЃРёС‡РµСЃРєРёРј RustDesk).',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () async {
+              final cur = bind.mainGetLocalOption(
+                      key: 'nskpc-fallback-public-rustdesk') ==
+                  'Y';
+              await bind.mainSetLocalOption(
+                key: 'nskpc-fallback-public-rustdesk',
+                value: cur ? 'N' : 'Y',
+              );
+              setState(() {});
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Checkbox(
+                    value: bind.mainGetLocalOption(
+                            key: 'nskpc-fallback-public-rustdesk') ==
+                        'Y',
+                    onChanged: (v) async {
+                      await bind.mainSetLocalOption(
+                        key: 'nskpc-fallback-public-rustdesk',
+                        value: (v ?? false) ? 'Y' : 'N',
+                      );
+                      setState(() {});
+                    },
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      'РџСЂРѕР±РѕРІР°С‚СЊ РїСѓР±Р»РёС‡РЅС‹Р№ RustDesk, РµСЃР»Рё РЅРµС‚ РїРѕРґРєР»СЋС‡РµРЅРёСЏ С‡РµСЂРµР· СЃРµСЂРІРµСЂ NSKPC',
+                      style: TextStyle(fontSize: _kContentFontSize),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       if (showAutoUpdate)
         _OptionCheckBox(
           context,

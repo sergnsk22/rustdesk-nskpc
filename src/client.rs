@@ -370,6 +370,15 @@ fn tcp_punch_allowed() -> bool {
 impl Client {
     const CLIENT_CLIPBOARD_NAME: &'static str = "client-clipboard";
 
+    fn should_fallback_public_rustdesk(err_str: &str) -> bool {
+        let lower = err_str.to_lowercase();
+        lower.contains("id does not exist")
+            || lower.contains("remote desktop is offline")
+            || lower.contains("rendezvous")
+            || lower.contains("deadline has elapsed")
+            || lower.contains("timed out")
+    }
+
     /// Start a new connection.
     pub async fn start(
         peer: &str,
@@ -390,7 +399,60 @@ impl Client {
         debug_assert!(peer == interface.get_id());
         interface.update_direct(None);
         interface.update_received(false);
-        match Self::_start(peer, key, token, conn_type, interface.clone()).await {
+        let res = match Self::_start(peer, key, token, conn_type, interface.clone()).await {
+            Ok(x) => Ok(x),
+            Err(first_err) => {
+                let first_err_str = first_err.to_string();
+                let fallback_enabled =
+                    LocalConfig::get_option("nskpc-fallback-public-rustdesk") == "Y";
+                let had_other_server =
+                    interface.get_lch().read().unwrap().other_server.is_some();
+                let is_direct_addr = peer.contains('.') || peer.contains(':');
+                if fallback_enabled
+                    && !had_other_server
+                    && !is_direct_addr
+                    && Self::should_fallback_public_rustdesk(&first_err_str)
+                {
+                    log::info!(
+                        "NSKPC connection to {} failed ({}), retrying via public RustDesk server",
+                        peer,
+                        first_err_str
+                    );
+                    interface.get_lch().write().unwrap().other_server = Some((
+                        peer.to_owned(),
+                        PUBLIC_SERVER.to_owned(),
+                        config::RS_PUB_KEY.to_owned(),
+                    ));
+                    interface.update_direct(None);
+                    interface.update_received(false);
+                    match Self::_start(peer, key, token, conn_type, interface.clone()).await {
+                        Ok(ok) => {
+                            log::info!("Connected to {} via public RustDesk fallback", peer);
+                            Ok(ok)
+                        }
+                        Err(fallback_err) => {
+                            interface.get_lch().write().unwrap().other_server = None;
+                            let fb_str = fallback_err.to_string();
+                            log::info!(
+                                "Public RustDesk fallback for {} failed: {}",
+                                peer,
+                                fb_str
+                            );
+                            if first_err_str == "ID does not exist"
+                                && fb_str == "Remote desktop is offline"
+                            {
+                                Err(fallback_err)
+                            } else {
+                                Err(first_err)
+                            }
+                        }
+                    }
+                } else {
+                    Err(first_err)
+                }
+            }
+        };
+        match res {
             Err(err) => {
                 let err_str = err.to_string();
                 if err_str.starts_with("Failed") {
