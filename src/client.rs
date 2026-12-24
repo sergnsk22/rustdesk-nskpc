@@ -534,6 +534,46 @@ impl Client {
         } else {
             (peer, "", key, token)
         };
+        // nskpc-coord-client: the rest of the original body now lives in _start_hbbs.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if other_server.is_empty()
+            && !interface.is_force_relay()
+            && !interface.is_policy_relay()
+            && !Config::is_proxy()
+            && crate::nskpc::coord_server().is_some()
+        {
+            let hybrid = async {
+                let (conn, pk) = crate::nskpc_coord::try_connect_hybrid(peer).await?;
+                Ok((
+                    (conn, true, Some(pk), None, "TCP"),
+                    (0, "".to_owned()),
+                    false,
+                ))
+            };
+            let hbbs = Self::_start_hbbs(peer, other_server, key, token, conn_type, interface);
+            return crate::nskpc_coord::race(Box::pin(hybrid), Box::pin(hbbs)).await;
+        }
+        Self::_start_hbbs(peer, other_server, key, token, conn_type, interface).await
+    }
+
+    async fn _start_hbbs(
+        peer: &str,
+        other_server: &str,
+        key: &str,
+        token: &str,
+        conn_type: ConnType,
+        interface: impl Interface,
+    ) -> ResultType<(
+        (
+            Stream,
+            bool,
+            Option<Vec<u8>>,
+            Option<KcpStream>,
+            &'static str,
+        ),
+        (i32, String),
+        bool,
+    )> {
         let (rendezvous_server, servers, contained) = if other_server.is_empty() {
             crate::get_rendezvous_server(1_000).await
         } else {
@@ -1714,6 +1754,48 @@ impl Client {
         }
         log::debug!("{} punch secure_connection ok", punch_type);
         Ok((conn, direct, pk, kcp, typ))
+    }
+
+    /// Fail-closed handshake for a direct nskpc-coord connection: the peer key comes from
+    /// the coordinator, and there is no plaintext fallback on any path.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    pub(crate) async fn secure_connection_with_pk(
+        peer_id: &str,
+        peer_sign_pk: &[u8; 32],
+        conn: &mut Stream,
+    ) -> ResultType<()> {
+        let sign_pk = sign::PublicKey(*peer_sign_pk);
+        let bytes = timeout(5_000, conn.next())
+            .await?
+            .ok_or_else(|| anyhow!("closed during handshake"))??;
+        let Some(message::Union::SignedId(si)) = Message::parse_from_bytes(&bytes)?.union else {
+            bail!("handshake: SignedId expected");
+        };
+        let (id, their_pk_b, _, kx_version) = decode_id_pk_dtls(&si.id, &sign_pk)?;
+        if id != peer_id {
+            bail!("handshake: peer id mismatch");
+        }
+        let (asymmetric_value, symmetric_value, key) = create_symmetric_key_msg(their_pk_b);
+        let picked = hbb_common::tcp::kx_version_for(kx_version);
+        let mut msg_out = Message::new();
+        msg_out.set_public_key(PublicKey {
+            asymmetric_value: asymmetric_value.clone(),
+            symmetric_value,
+            kx_version: picked,
+            ..Default::default()
+        });
+        timeout(CONNECT_TIMEOUT, conn.send(&msg_out)).await??;
+        conn.set_negotiated_key(
+            key,
+            true,
+            &hbb_common::tcp::KxTranscript {
+                initiator_pk: &asymmetric_value,
+                responder_pk: &their_pk_b,
+                advertised: kx_version,
+                picked,
+            },
+        )?;
+        Ok(())
     }
 
     /// Establish secure connection with the server.

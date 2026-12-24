@@ -321,3 +321,16 @@ pub fn update_public_key() -> Option<[u8; 32]> {
 pub fn updates_enabled() -> bool {
     update_repo().is_some() && update_public_key().is_some()
 }
+
+/// nskpc-coord URL. Empty means the feature is completely off.
+pub fn coord_server() -> Option<String> {
+    let local = hbb_common::config::LocalConfig::get_option("nskpc-coord-server");
+    let local = local.trim();
+    if !local.is_empty() {
+        return Some(local.to_owned());
+    }
+    option_env!("NSKPC_COORD_SERVER")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
