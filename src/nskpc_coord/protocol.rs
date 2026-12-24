@@ -1,6 +1,6 @@
 //! JSON-сообщения nskpc-coord, 1 в 1 с messages.go.
 use serde::Serialize;
-use serde_derive::{Deserialize, Serialize};
+use serde_derive::Deserialize;
 use serde_json::Value;
 
 pub const TYPE_HELLO: &str = "hello";
