@@ -125,6 +125,7 @@ jobs:
       NSKPC_RS_PUB_KEY: ${{ secrets.NSKPC_RS_PUB_KEY }}
       NSKPC_RELAY_SERVER: ${{ secrets.NSKPC_RELAY_SERVER }}
       NSKPC_API_SERVER: ${{ secrets.NSKPC_API_SERVER }}
+      NSKPC_COORD_SERVER: ${{ vars.NSKPC_COORD_SERVER }}
       NSKPC_UPDATE_REPO: ${{ github.repository }}
       NSKPC_UPDATE_PUBKEY: ${{ secrets.NSKPC_UPDATE_PUBKEY }}
     steps:
