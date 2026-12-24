@@ -1472,22 +1472,22 @@ Widget msgboxIcon(String type) {
 
 String? _nskpcConnectionErrorHint(String rawText, String translatedText) {
   final combined = '${rawText.toLowerCase()} ${translatedText.toLowerCase()}';
-  if (combined.contains('offline') || combined.contains('РЅРµ РІ СЃРµС‚Рё')) {
-    return 'РџСЂРѕРІРµСЂСЊС‚Рµ, РІРєР»СЋС‡С‘РЅ Р»Рё СѓРґР°Р»С‘РЅРЅС‹Р№ РџРљ, РµСЃС‚СЊ Р»Рё РёРЅС‚РµСЂРЅРµС‚ Рё Р·Р°РїСѓС‰РµРЅР° Р»Рё СЃР»СѓР¶Р±Р° NSKPC Р”РѕСЃС‚СѓРї.';
+  if (combined.contains('offline') || combined.contains('не в сети')) {
+    return 'Проверьте, включён ли удалённый ПК, есть ли интернет и запущена ли служба NSKPC Доступ.';
   }
-  if (combined.contains('does not exist') || combined.contains('РЅРµ СЃСѓС‰РµСЃС‚РІСѓРµС‚')) {
-    return 'РџСЂРѕРІРµСЂСЊС‚Рµ РїСЂР°РІРёР»СЊРЅРѕСЃС‚СЊ РІРІРµРґС‘РЅРЅРѕРіРѕ ID СѓСЃС‚СЂРѕР№СЃС‚РІР°.';
+  if (combined.contains('does not exist') || combined.contains('не существует')) {
+    return 'Проверьте правильность введённого ID устройства.';
   }
   if (combined.contains('deadline') ||
       combined.contains('timed out') ||
-      combined.contains('С‚Р°Р№Рј-Р°СѓС‚') ||
-      combined.contains('РІСЂРµРјСЏ РѕР¶РёРґР°РЅРёСЏ')) {
-    return 'РЎРµСЂРІРµСЂ РёР»Рё СѓРґР°Р»С‘РЅРЅС‹Р№ РџРљ РЅРµ РѕС‚РІРµС‚РёР»Рё РІРѕРІСЂРµРјСЏ. РџСЂРѕРІРµСЂСЊС‚Рµ СЃРµС‚СЊ Рё РЅР°СЃС‚СЂРѕР№РєРё Р±СЂР°РЅРґРјР°СѓСЌСЂР°.';
+      combined.contains('тайм-аут') ||
+      combined.contains('время ожидания')) {
+    return 'Сервер или удалённый ПК не ответили вовремя. Проверьте сеть и настройки брандмауэра.';
   }
   if (combined.contains('refused') ||
       combined.contains('rejected') ||
-      combined.contains('РѕС‚РєР»РѕРЅРµРЅ')) {
-    return 'РџРѕРґРєР»СЋС‡РµРЅРёРµ РѕС‚РєР»РѕРЅРµРЅРѕ СѓРґР°Р»С‘РЅРЅРѕР№ СЃС‚РѕСЂРѕРЅРѕР№ РёР»Рё РѕРіСЂР°РЅРёС‡РµРЅРѕ РЅР°СЃС‚СЂРѕР№РєР°РјРё РґРѕСЃС‚СѓРїР°.';
+      combined.contains('отклонен')) {
+    return 'Подключение отклонено удалённой стороной или ограничено настройками доступа.';
   }
   return null;
 }
@@ -1526,7 +1526,7 @@ class _NskpcCopyErrorButtonState extends State<_NskpcCopyErrorButton> {
         ? const Color(0xFF16A34A)
         : (isDark ? Colors.white60 : const Color(0xFF64748B));
     return Tooltip(
-      message: _copied ? 'РЎРєРѕРїРёСЂРѕРІР°РЅРѕ' : 'РљРѕРїРёСЂРѕРІР°С‚СЊ С‚РµРєСЃС‚ РѕС€РёР±РєРё',
+      message: _copied ? 'Скопировано' : 'Копировать текст ошибки',
       child: InkWell(
         onTap: _copy,
         borderRadius: BorderRadius.circular(6),

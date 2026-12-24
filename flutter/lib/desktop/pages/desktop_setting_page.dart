@@ -613,7 +613,7 @@ class _GeneralState extends State<_General> {
       if (!isWeb)
         Tooltip(
           message:
-              'Р•СЃР»Рё ID РЅРµ РЅР°Р№РґРµРЅ РЅР° СЃРµСЂРІРµСЂРµ NSKPC РёР»Рё РЅРµС‚ РїРѕРґРєР»СЋС‡РµРЅРёСЏ, Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё РїСЂРѕР±РѕРІР°С‚СЊ РїСѓР±Р»РёС‡РЅС‹Р№ СЃРµСЂРІРµСЂ RustDesk (РґР»СЏ РєР»РёРµРЅС‚РѕРІ СЃ РєР»Р°СЃСЃРёС‡РµСЃРєРёРј RustDesk).',
+              'Если ID не найден на сервере NSKPC или нет подключения, автоматически пробовать публичный сервер RustDesk (для клиентов с классическим RustDesk).',
           child: InkWell(
             borderRadius: BorderRadius.circular(8),
             onTap: () async {
@@ -645,7 +645,7 @@ class _GeneralState extends State<_General> {
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      'РџСЂРѕР±РѕРІР°С‚СЊ РїСѓР±Р»РёС‡РЅС‹Р№ RustDesk, РµСЃР»Рё РЅРµС‚ РїРѕРґРєР»СЋС‡РµРЅРёСЏ С‡РµСЂРµР· СЃРµСЂРІРµСЂ NSKPC',
+                      'Пробовать публичный RustDesk, если нет подключения через сервер NSKPC',
                       style: TextStyle(fontSize: _kContentFontSize),
                     ),
                   ),
