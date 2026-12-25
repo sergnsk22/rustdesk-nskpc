@@ -23,7 +23,15 @@ const RELAY_HOLD: Duration = Duration::from_secs(6);
 /// Прямое соединение с уже проверенным и включённым шифрованием RustDesk.
 /// Любая ошибка означает "идём через hbbs": открытого текста здесь нет.
 pub async fn try_connect_hybrid(peer: &str) -> ResultType<(Stream, Vec<u8>)> {
-    let (tcp, peer_pk, mapping) = agent::request_session(peer).await?.into_parts();
+    let session = match agent::request_session(peer).await {
+        // Первая попытка Reverse Direct иногда не доходит: один повтор с новым портом.
+        Err(e) if e.to_string().starts_with("no valid incoming connection") => {
+            log::info!("nskpc-coord: {e}, retrying once");
+            agent::request_session(peer).await?
+        }
+        other => other?,
+    };
+    let (tcp, peer_pk, mapping) = session.into_parts();
     tcp.set_nodelay(true).ok();
     let local = tcp.local_addr()?;
     let mut conn = Stream::from(tcp, local);
