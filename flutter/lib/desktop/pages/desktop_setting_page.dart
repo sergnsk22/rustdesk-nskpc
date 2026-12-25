@@ -614,44 +614,17 @@ class _GeneralState extends State<_General> {
         Tooltip(
           message:
               'Если ID не найден на сервере NSKPC или нет подключения, автоматически пробовать публичный сервер RustDesk (для клиентов с классическим RustDesk).',
-          child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: () async {
-              final cur = bind.mainGetLocalOption(
-                      key: 'nskpc-fallback-public-rustdesk') ==
-                  'Y';
-              await bind.mainSetLocalOption(
-                key: 'nskpc-fallback-public-rustdesk',
-                value: cur ? 'N' : 'Y',
-              );
-              setState(() {});
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                children: [
-                  Checkbox(
-                    value: bind.mainGetLocalOption(
-                            key: 'nskpc-fallback-public-rustdesk') ==
-                        'Y',
-                    onChanged: (v) async {
-                      await bind.mainSetLocalOption(
-                        key: 'nskpc-fallback-public-rustdesk',
-                        value: (v ?? false) ? 'Y' : 'N',
-                      );
-                      setState(() {});
-                    },
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      'Пробовать публичный RustDesk, если нет подключения через сервер NSKPC',
-                      style: TextStyle(fontSize: _kContentFontSize),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          child: _OptionCheckBox(
+            context,
+            'Пробовать публичный RustDesk, если нет подключения через сервер NSKPC',
+            'nskpc-fallback-public-rustdesk',
+            isServer: false,
+            // Выключено, пока явно не включено: так же читает Rust.
+            optGetter: () =>
+                bind.mainGetLocalOption(key: 'nskpc-fallback-public-rustdesk') ==
+                'Y',
+            optSetter: (k, v) async =>
+                await bind.mainSetLocalOption(key: k, value: v ? 'Y' : 'N'),
           ),
         ),
       if (showAutoUpdate)
