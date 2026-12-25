@@ -551,7 +551,15 @@ impl Client {
                 ))
             };
             let hbbs = Self::_start_hbbs(peer, other_server, key, token, conn_type, interface);
-            return crate::nskpc_coord::race(Box::pin(hybrid), Box::pin(hbbs)).await;
+            let prefer_direct = LocalConfig::get_option("enable-nskpc-prefer-direct") != "N";
+            // r.0 .1 is the `direct` flag of the hbbs connection.
+            return crate::nskpc_coord::race(
+                Box::pin(hybrid),
+                Box::pin(hbbs),
+                prefer_direct,
+                |r| !r.0 .1,
+            )
+            .await;
         }
         Self::_start_hbbs(peer, other_server, key, token, conn_type, interface).await
     }

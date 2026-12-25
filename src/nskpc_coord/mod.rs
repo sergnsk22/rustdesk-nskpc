@@ -17,6 +17,8 @@ use hbb_common::{
 use std::future::Future;
 
 const HEAD_START: Duration = Duration::from_millis(700);
+/// Сколько готовое relay-соединение ждёт прямой канал при приоритете прямых.
+const RELAY_HOLD: Duration = Duration::from_secs(6);
 
 /// Прямое соединение с уже проверенным и включённым шифрованием RustDesk.
 /// Любая ошибка означает "идём через hbbs": открытого текста здесь нет.
@@ -33,9 +35,12 @@ pub async fn try_connect_hybrid(peer: &str) -> ResultType<(Stream, Vec<u8>)> {
 
 /// Happy Eyeballs: hbbs стартует через 700 мс или сразу после отказа координатора.
 /// Побеждает первый успех; если не вышло у обоих, возвращается ошибка hbbs.
+/// Исключение: при `prefer_direct` relay от hbbs придерживается до RELAY_HOLD.
 pub async fn race<T>(
     hybrid: impl Future<Output = ResultType<T>> + Unpin,
     hbbs: impl Future<Output = ResultType<T>> + Unpin,
+    prefer_direct: bool,
+    is_relay: impl Fn(&T) -> bool,
 ) -> ResultType<T> {
     let (mut hybrid, mut hbbs) = (hybrid, hbbs);
     tokio::select! {
@@ -57,6 +62,22 @@ pub async fn race<T>(
             }
         },
         result = &mut hbbs => match result {
+            Ok(relay) if prefer_direct && is_relay(&relay) => {
+                log::info!("nskpc-coord: relay ready, waiting for direct channel");
+                tokio::select! {
+                    direct = &mut hybrid => match direct {
+                        Ok(value) => Ok(value),
+                        Err(e) => {
+                            log::info!("nskpc-coord: {e}");
+                            Ok(relay)
+                        }
+                    },
+                    _ = sleep(RELAY_HOLD) => {
+                        log::info!("nskpc-coord: direct channel timed out, using relay");
+                        Ok(relay)
+                    }
+                }
+            }
             Ok(value) => Ok(value),
             Err(e) => hybrid.await.map_err(|_| e),
         },
@@ -76,11 +97,13 @@ mod tests {
         Ok(name)
     }
 
-    async fn run(h: (u64, bool), s: (u64, bool)) -> (Result<&'static str, String>, u64) {
+    async fn run(h: (u64, bool), s: (u64, bool), prefer: bool) -> (Result<&'static str, String>, u64) {
         let start = Instant::now();
         let result = race(
             Box::pin(after(h.0, h.1, "coord")),
             Box::pin(after(s.0, s.1, "hbbs")),
+            prefer,
+            |v| *v == "hbbs",
         )
         .await
         .map_err(|e| e.to_string());
@@ -90,19 +113,29 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn happy_eyeballs_timing() {
         let near = |got: u64, want: u64| assert!(got.abs_diff(want) <= 5, "{got} != {want}");
-        let (r, t) = run((0, false), (100, true)).await;
+        let (r, t) = run((0, false), (100, true), false).await;
         assert_eq!(r, Ok("hbbs"));
         near(t, 100);
-        let (r, t) = run((300, true), (10, true)).await;
+        let (r, t) = run((300, true), (10, true), false).await;
         assert_eq!(r, Ok("coord"));
         near(t, 300);
-        let (r, t) = run((5000, true), (100, true)).await;
+        let (r, t) = run((5000, true), (100, true), false).await;
         assert_eq!(r, Ok("hbbs"));
         near(t, 800);
-        let (r, t) = run((2000, true), (100, false)).await;
+        let (r, t) = run((2000, true), (100, false), false).await;
         assert_eq!(r, Ok("coord"));
         near(t, 2000);
-        let (r, _) = run((900, false), (900, false)).await;
+        let (r, _) = run((900, false), (900, false), false).await;
         assert_eq!(r, Err("hbbs".to_owned()));
+        // Приоритет прямых: relay ждёт прямой канал, но не дольше RELAY_HOLD.
+        let (r, t) = run((3000, true), (100, true), true).await;
+        assert_eq!(r, Ok("coord"));
+        near(t, 3000);
+        let (r, t) = run((2000, false), (100, true), true).await;
+        assert_eq!(r, Ok("hbbs"));
+        near(t, 2000);
+        let (r, t) = run((60000, true), (100, true), true).await;
+        assert_eq!(r, Ok("hbbs"));
+        near(t, 6800);
     }
 }

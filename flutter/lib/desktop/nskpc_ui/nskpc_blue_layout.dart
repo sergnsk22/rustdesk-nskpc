@@ -1123,6 +1123,23 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
           padding: kDesktopMenuPadding,
           dismissOnClicked: true,
         ),
+      MenuEntrySwitch<String>(
+        switchType: SwitchType.scheckbox,
+        text: translate('Always connect via relay'),
+        getter: () async => option2bool(
+            kOptionForceAlwaysRelay,
+            await bind.mainGetPeerOption(
+                id: peer.id, key: kOptionForceAlwaysRelay)),
+        setter: (bool v) async {
+          await bind.mainSetPeerOption(
+              id: peer.id,
+              key: kOptionForceAlwaysRelay,
+              value: bool2option(kOptionForceAlwaysRelay, v));
+          showToast(translate('Successful'));
+        },
+        padding: kDesktopMenuPadding,
+        dismissOnClicked: true,
+      ),
       MenuEntryDivider<String>(),
       if (isWindows)
         MenuEntryButton<String>(

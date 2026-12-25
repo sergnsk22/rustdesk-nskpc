@@ -2043,6 +2043,10 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
                     }
                   },
                 ),
+              if (!isWeb)
+                _OptionCheckBox(context, 'Приоритет на прямые подключения',
+                    'enable-nskpc-prefer-direct',
+                    isServer: false, enabled: !locked),
             ],
           ),
         ),
