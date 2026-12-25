@@ -107,11 +107,35 @@ fn default_lan_ip() -> Option<Ipv4Addr> {
     }
 }
 
+#[cfg(windows)]
+fn set_multicast_if_v4(sock: &std::net::UdpSocket, ip: Ipv4Addr) {
+    use std::os::windows::io::AsRawSocket;
+    #[link(name = "ws2_32")]
+    extern "system" {
+        fn setsockopt(s: usize, level: i32, optname: i32, optval: *const u8, optlen: i32) -> i32;
+    }
+    const IPPROTO_IP: i32 = 0;
+    const IP_MULTICAST_IF: i32 = 9;
+    let octets = ip.octets();
+    unsafe {
+        setsockopt(
+            sock.as_raw_socket() as usize,
+            IPPROTO_IP,
+            IP_MULTICAST_IF,
+            octets.as_ptr(),
+            octets.len() as i32,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn set_multicast_if_v4(_sock: &std::net::UdpSocket, _ip: Ipv4Addr) {}
+
 fn ssdp_socket() -> ResultType<UdpSocket> {
     let std_sock = if let Some(ip) = default_lan_ip() {
         match std::net::UdpSocket::bind((ip, 0)) {
             Ok(sock) => {
-                sock.set_multicast_if_v4(&ip).ok();
+                set_multicast_if_v4(&sock, ip);
                 sock
             }
             Err(_) => std::net::UdpSocket::bind("0.0.0.0:0")?,
