@@ -104,11 +104,12 @@ async fn open_listener() -> ResultType<Opened> {
     let (mut mapping, mut map_error) = (None, None);
     if manual.is_none() {
         // Без IGD остаётся голый слушатель: сработает на машине с белым IP.
-        if let Ok(gateway) = upnp::discover().await {
-            match Mapping::add(gateway, port).await {
+        match upnp::discover().await {
+            Ok(gateway) => match Mapping::add(gateway, port).await {
                 Ok(m) => mapping = Some(m),
                 Err(e) => map_error = Some(e.to_string()),
-            }
+            },
+            Err(e) => log::info!("nskpc-coord: UPnP discover: {e}"),
         }
     }
     Ok(Opened {
@@ -138,6 +139,11 @@ async fn probe(out: Outbound, token: Token) -> ResultType<()> {
         port: opened.port,
         is_upnp: opened.mapping.is_some(),
     };
+    log::info!(
+        "nskpc-coord: probe listening on port {} (upnp={})",
+        opened.port,
+        opened.mapping.is_some()
+    );
     out.send(Envelope::new(TYPE_PROBE_READY, "", &ready))?;
     let accepted = handshake::accept(&opened.listener, OP_PROBE, &token, PROBE_WAIT).await;
     drop(opened.listener);

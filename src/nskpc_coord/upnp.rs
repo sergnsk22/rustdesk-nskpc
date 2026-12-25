@@ -98,8 +98,33 @@ fn lan_ip_towards(gateway: Ipv4Addr) -> ResultType<Ipv4Addr> {
     }
 }
 
+fn default_lan_ip() -> Option<Ipv4Addr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("1.1.1.1:53").ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(ip) if ip.is_private() || ip.is_link_local() => Some(ip),
+        _ => None,
+    }
+}
+
+fn ssdp_socket() -> ResultType<UdpSocket> {
+    let std_sock = if let Some(ip) = default_lan_ip() {
+        match std::net::UdpSocket::bind((ip, 0)) {
+            Ok(sock) => {
+                sock.set_multicast_if_v4(&ip).ok();
+                sock
+            }
+            Err(_) => std::net::UdpSocket::bind("0.0.0.0:0")?,
+        }
+    } else {
+        std::net::UdpSocket::bind("0.0.0.0:0")?
+    };
+    std_sock.set_nonblocking(true)?;
+    Ok(UdpSocket::from_std(std_sock)?)
+}
+
 async fn search() -> ResultType<Gateway> {
-    let socket = UdpSocket::bind("0.0.0.0:0").await?;
+    let socket = ssdp_socket()?;
     let group = SocketAddr::from(([239, 255, 255, 250], 1900));
     for version in [1, 2] {
         let request = format!(
@@ -129,10 +154,14 @@ async fn search() -> ResultType<Gateway> {
         if let (Some((control_url, service_type)), IpAddr::V4(ip)) =
             (parse_description(&xml, &location), from.ip())
         {
+            let lan_ip = lan_ip_towards(ip)?;
+            log::info!(
+                "nskpc-coord: UPnP gateway found: {control_url} ({service_type}, lan={lan_ip})"
+            );
             return Ok(Gateway {
                 control_url,
                 service_type,
-                lan_ip: lan_ip_towards(ip)?,
+                lan_ip,
             });
         }
     }
@@ -173,8 +202,10 @@ async fn soap(gateway: &Gateway, action: &str, args: &str) -> ResultType<()> {
         Ok(())
     }
     .await;
-    if result.is_err() {
-        invalidate();
+    if let Err(ref e) = result {
+        if !e.to_string().contains("UPnP error 725") {
+            invalidate();
+        }
     }
     result
 }
@@ -205,15 +236,27 @@ pub async fn delete_port_mapping(gateway: &Gateway, port: u16) -> ResultType<()>
 pub struct Mapping {
     gateway: Gateway,
     port: u16,
+    permanent: bool,
     live: bool,
 }
 
 impl Mapping {
     pub async fn add(gateway: Gateway, port: u16) -> ResultType<Self> {
-        add_port_mapping(&gateway, port, LEASE_SEC).await?;
+        let permanent = match add_port_mapping(&gateway, port, LEASE_SEC).await {
+            Ok(()) => false,
+            Err(e) if e.to_string().contains("UPnP error 725") => {
+                log::info!(
+                    "nskpc-coord: UPnP router requires permanent lease (725), retrying with lease=0"
+                );
+                add_port_mapping(&gateway, port, 0).await?;
+                true
+            }
+            Err(e) => return Err(e),
+        };
         Ok(Self {
             gateway,
             port,
+            permanent,
             live: true,
         })
     }
@@ -227,15 +270,19 @@ impl Mapping {
 
     /// Продлевает проброс, пока выполняется `work`, затем удаляет.
     pub async fn hold<F: Future>(self, work: F) -> F::Output {
-        tokio::pin!(work);
-        let mut tick = interval(RENEW_EVERY);
-        tick.tick().await;
-        let output = loop {
-            tokio::select! {
-                output = &mut work => break output,
-                _ = tick.tick() => {
-                    if let Err(e) = add_port_mapping(&self.gateway, self.port, LEASE_SEC).await {
-                        log::warn!("nskpc-coord: lease renewal failed: {e}");
+        let output = if self.permanent {
+            work.await
+        } else {
+            tokio::pin!(work);
+            let mut tick = interval(RENEW_EVERY);
+            tick.tick().await;
+            loop {
+                tokio::select! {
+                    output = &mut work => break output,
+                    _ = tick.tick() => {
+                        if let Err(e) = add_port_mapping(&self.gateway, self.port, LEASE_SEC).await {
+                            log::warn!("nskpc-coord: lease renewal failed: {e}");
+                        }
                     }
                 }
             }
