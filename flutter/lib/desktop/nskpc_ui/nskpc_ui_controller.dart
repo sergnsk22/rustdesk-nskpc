@@ -6,13 +6,17 @@ import 'nskpc_theme.dart';
 
 const String kOptionNskpcUiVariant = 'nskpc-ui-variant';
 
+/// Выбор макета временно скрыт: всегда используется синий.
+/// Чтобы вернуть переключатель, поставьте true.
+const bool kNskpcUiSwitcherEnabled = false;
+
 enum NskpcUiVariant {
   purple,
   blue,
 }
 
 class NskpcUiController extends GetxController {
-  final Rx<NskpcUiVariant> variant = NskpcUiVariant.purple.obs;
+  final Rx<NskpcUiVariant> variant = NskpcUiVariant.blue.obs;
 
   static NskpcUiController get to {
     if (Get.isRegistered<NskpcUiController>()) {
@@ -26,6 +30,8 @@ class NskpcUiController extends GetxController {
   }
 
   void _loadSavedVariant() {
+    // Сохранённый выбор не трогаем, чтобы он вернулся вместе с переключателем.
+    if (!kNskpcUiSwitcherEnabled) return;
     try {
       final saved = bind.getLocalFlutterOption(k: kOptionNskpcUiVariant);
       if (saved == 'blue') {
@@ -64,6 +70,7 @@ class NskpcVariantSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!kNskpcUiSwitcherEnabled) return const SizedBox.shrink();
     final ctrl = NskpcUiController.to;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Obx(() {
