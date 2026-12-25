@@ -303,9 +303,16 @@ async fn connection(
     let (probed_tx, probed) = watch::channel(false);
     let token = handshake::parse_token(&ack.probe_token)?;
     let probe_out = out.clone();
+    // "Проба готова" = сервер прислал probe_result, а не просто закончился наш probe():
+    // иначе session_req обгоняет результат и первое подключение получает both_nat.
+    let probed_tx = Arc::new(probed_tx);
+    let probe_failed = probed_tx.clone();
     tokio::spawn(async move {
-        log_failure("probe", probe(probe_out, token).await);
-        probed_tx.send(true).ok();
+        let result = probe(probe_out, token).await;
+        if result.is_err() {
+            probe_failed.send(true).ok();
+        }
+        log_failure("probe", result);
     });
     state
         .send(State::Up(Link {
@@ -329,7 +336,14 @@ async fn connection(
                 if let Message::Text(text) = message? {
                     let handled = serde_json::from_str(text.as_str())
                         .map_err(Into::into)
-                        .and_then(|envelope| dispatch(role, &out, envelope));
+                        .and_then(|envelope: Envelope| {
+                            let is_probe_result = envelope.typ == TYPE_PROBE_RESULT;
+                            let handled = dispatch(role, &out, envelope);
+                            if is_probe_result {
+                                probed_tx.send(true).ok();
+                            }
+                            handled
+                        });
                     log_failure("message", handled);
                 }
             }
