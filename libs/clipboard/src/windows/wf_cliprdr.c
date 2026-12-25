@@ -2501,7 +2501,7 @@ static BOOL wf_cliprdr_get_file_contents(WCHAR *file_name, BYTE *buffer, LONG po
 		return FALSE;
 	}
 
-	hFile = CreateFileW(file_name, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
+	hFile = CreateFileW(file_name, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
 						FILE_ATTRIBUTE_NORMAL | FILE_FLAG_BACKUP_SEMANTICS, NULL);
 
 	if (hFile == INVALID_HANDLE_VALUE)
@@ -2700,7 +2700,7 @@ static BOOL wf_cliprdr_get_served_file_contents(const WCHAR *file_name, const FI
 	FILETIME lastWrite;
 	DWORD nGet;
 
-	hFile = CreateFileW(file_name, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
+	hFile = CreateFileW(file_name, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
 						FILE_ATTRIBUTE_NORMAL | FILE_FLAG_BACKUP_SEMANTICS, NULL);
 	if (hFile == INVALID_HANDLE_VALUE)
 		return FALSE;
@@ -2778,7 +2778,7 @@ static FILEDESCRIPTORW *wf_cliprdr_get_file_descriptor(WCHAR *file_name, size_t 
 	if (!fd)
 		return NULL;
 
-	hFile = CreateFileW(file_name, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING,
+	hFile = CreateFileW(file_name, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
 						FILE_ATTRIBUTE_NORMAL | FILE_FLAG_BACKUP_SEMANTICS, NULL);
 
 	if (hFile == INVALID_HANDLE_VALUE)
@@ -2828,7 +2828,7 @@ static FILEDESCRIPTORW *wf_cliprdr_get_file_descriptor(WCHAR *file_name, size_t 
 
 		fd->nFileSizeLow = file_size.LowPart;
 		fd->nFileSizeHigh = (DWORD)file_size.HighPart;
-		fd->dwFlags |= FD_FILESIZE;
+		/* Keep FD_FILESIZE unset for compatibility with older Windows RustDesk clients (< 1.5.4) which skip FILECONTENTS_SIZE and create 0-byte files when FD_FILESIZE is present. */
 	}
 
 	if ((wcslen(file_name + pathLen) + 1) > sizeof(fd->cFileName) / sizeof(fd->cFileName[0]))
@@ -3406,47 +3406,120 @@ wf_cliprdr_server_format_data_request(CliprdrClientContext *context,
 		WCHAR *wFileName;
 		HRESULT result;
 		BOOL fileListValid = FALSE;
-		LPDATAOBJECT dataObj;
-		FORMATETC format_etc;
-		STGMEDIUM stg_medium;
-		DROPFILES *dropFiles;
-		FILEGROUPDESCRIPTORW *groupDsc;
-		clipboard->file_list_seq = GetClipboardSequenceNumber();
-		clipboard->file_list_id = 0;
-		result = OleGetClipboard(&dataObj);
+		LPDATAOBJECT dataObj = NULL;
+          FORMATETC format_etc;
+          STGMEDIUM stg_medium;
+          DROPFILES *dropFiles = NULL;
+          FILEGROUPDESCRIPTORW *groupDsc;
+          BYTE *dropCopy = NULL;
+          HGLOBAL hDropGlobal = NULL;
+          BOOL clipboardOpened = FALSE;
+          int attempt;
+          clipboard->file_list_seq = GetClipboardSequenceNumber();
+          clipboard->file_list_id = 0;
+          dropFilesSize = 0;
+          result = E_FAIL;
+          ZeroMemory(&format_etc, sizeof(FORMATETC));
+          ZeroMemory(&stg_medium, sizeof(STGMEDIUM));
 
-		if (FAILED(result))
-		{
-			rc = ERROR_INTERNAL_ERROR;
-			goto exit;
-		}
+          /* 1. Win32 CF_HDROP first: safe on non-STA/MTA worker threads and avoids COM hangs */
+          for (attempt = 0; attempt < 10; attempt++)
+          {
+                  if (OpenClipboard(NULL))
+                  {
+                          clipboardOpened = TRUE;
+                          break;
+                  }
+                  Sleep(20);
+          }
+          if (clipboardOpened)
+          {
+                  hDropGlobal = (HGLOBAL)GetClipboardData(CF_HDROP);
+                  if (hDropGlobal)
+                  {
+                          SIZE_T gSize = GlobalSize(hDropGlobal);
+                          void *locked = GlobalLock(hDropGlobal);
+                          if (locked && gSize >= sizeof(DROPFILES) && gSize <= (64 * 1024 * 1024))
+                          {
+                                  dropCopy = (BYTE *)malloc(gSize);
+                                  if (dropCopy)
+                                  {
+                                          CopyMemory(dropCopy, locked, gSize);
+                                          dropFilesSize = gSize;
+                                  }
+                          }
+                          if (locked)
+                                  GlobalUnlock(hDropGlobal);
+                  }
+                  else
+                  {
+                          DEBUG_CLIPRDR("Win32 GetClipboardData(CF_HDROP) returned NULL (err=%lu), trying OLE", (unsigned long)GetLastError());
+                  }
+                  CloseClipboard();
+          }
+          else
+          {
+                  DEBUG_CLIPRDR("Win32 OpenClipboard(NULL) failed (err=%lu), trying OLE", (unsigned long)GetLastError());
+          }
 
-		ZeroMemory(&format_etc, sizeof(FORMATETC));
-		ZeroMemory(&stg_medium, sizeof(STGMEDIUM));
-		/* get DROPFILES struct from OLE */
-		format_etc.cfFormat = CF_HDROP;
-		format_etc.tymed = TYMED_HGLOBAL;
-		format_etc.dwAspect = 1;
-		format_etc.lindex = -1;
-		result = IDataObject_GetData(dataObj, &format_etc, &stg_medium);
+          /* 2. Fallback to OLE IDataObject if Win32 CF_HDROP was unavailable */
+          if (!dropCopy)
+          {
+                  for (attempt = 0; attempt < 5; attempt++)
+                  {
+                          result = OleGetClipboard(&dataObj);
+                          if (SUCCEEDED(result) || result != CLIPBRD_E_CANT_OPEN)
+                                  break;
+                          Sleep(20);
+                  }
+                  if (SUCCEEDED(result) && dataObj)
+                  {
+                          format_etc.cfFormat = CF_HDROP;
+                          format_etc.tymed = TYMED_HGLOBAL;
+                          format_etc.dwAspect = 1;
+                          format_etc.lindex = -1;
+                          result = IDataObject_GetData(dataObj, &format_etc, &stg_medium);
+                          if (SUCCEEDED(result))
+                          {
+                                  if (stg_medium.hGlobal)
+                                  {
+                                          SIZE_T gSize = GlobalSize(stg_medium.hGlobal);
+                                          void *locked = GlobalLock(stg_medium.hGlobal);
+                                          if (locked && gSize >= sizeof(DROPFILES) && gSize <= (64 * 1024 * 1024))
+                                          {
+                                                  dropCopy = (BYTE *)malloc(gSize);
+                                                  if (dropCopy)
+                                                  {
+                                                          CopyMemory(dropCopy, locked, gSize);
+                                                          dropFilesSize = gSize;
+                                                  }
+                                          }
+                                          if (locked)
+                                                  GlobalUnlock(stg_medium.hGlobal);
+                                  }
+                                  ReleaseStgMedium(&stg_medium);
+                          }
+                          else
+                          {
+                                  DEBUG_CLIPRDR("OLE IDataObject_GetData(CF_HDROP) failed: 0x%08lx", (unsigned long)result);
+                          }
+                          IDataObject_Release(dataObj);
+                          dataObj = NULL;
+                  }
+                  else
+                  {
+                          DEBUG_CLIPRDR("OleGetClipboard failed: 0x%08lx", (unsigned long)result);
+                  }
+          }
 
-		if (FAILED(result))
-		{
-			IDataObject_Release(dataObj);
-			rc = ERROR_INTERNAL_ERROR;
-			goto exit;
-		}
+          if (!dropCopy)
+          {
+                  clear_file_array(clipboard);
+                  rc = ERROR_INTERNAL_ERROR;
+                  goto exit;
+          }
 
-		dropFiles = (DROPFILES *)GlobalLock(stg_medium.hGlobal);
-
-		if (!dropFiles)
-		{
-			clear_file_array(clipboard);
-			ReleaseStgMedium(&stg_medium);
-			IDataObject_Release(dataObj);
-			rc = ERROR_INTERNAL_ERROR;
-			goto exit;
-		}
+          dropFiles = (DROPFILES *)dropCopy;
 
 		clear_file_array(clipboard);
 		/* HGLOBAL layout:
@@ -3456,7 +3529,7 @@ wf_cliprdr_server_format_data_request(CliprdrClientContext *context,
 		 * https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/ns-shlobj_core-dropfiles
 		 * Keep remaining in bytes, parse within the HGLOBAL bounds, and accept only
 		 * after the empty terminator is found. */
-		dropFilesSize = GlobalSize(stg_medium.hGlobal);
+		/* dropFilesSize already captured from HGLOBAL copy */
 		if (dropFilesSize >= sizeof(DROPFILES) &&
 			dropFiles->pFiles >= sizeof(DROPFILES) &&
 			(SIZE_T)dropFiles->pFiles < dropFilesSize)
@@ -3516,22 +3589,23 @@ wf_cliprdr_server_format_data_request(CliprdrClientContext *context,
 			}
 		}
 
-		GlobalUnlock(stg_medium.hGlobal);
-		ReleaseStgMedium(&stg_medium);
-		if (!fileListValid)
-		{
-			clear_file_array(clipboard);
-			IDataObject_Release(dataObj);
-			rc = ERROR_INTERNAL_ERROR;
-			goto exit;
-		}
-		if (clipboard->nFiles == 0 ||
-			clipboard->nFiles > WF_CLIPRDR_MAX_STREAMS)
-		{
-			IDataObject_Release(dataObj);
-			rc = ERROR_INTERNAL_ERROR;
-			goto exit;
-		}
+		free(dropCopy);
+          dropCopy = NULL;
+          dropFiles = NULL;
+          if (!fileListValid)
+          {
+                  DEBUG_CLIPRDR("DROPFILES parsing failed (fileListValid=FALSE, nFiles=%zu)", clipboard->nFiles);
+                  clear_file_array(clipboard);
+                  rc = ERROR_INTERNAL_ERROR;
+                  goto exit;
+          }
+          if (clipboard->nFiles == 0 ||
+                  clipboard->nFiles > WF_CLIPRDR_MAX_STREAMS)
+          {
+                  DEBUG_CLIPRDR("Invalid file count: %zu", clipboard->nFiles);
+                  rc = ERROR_INTERNAL_ERROR;
+                  goto exit;
+          }
 		/* FILEGROUPDESCRIPTORW has a variable-length fgd[] tail. */
 		size = offsetof(FILEGROUPDESCRIPTORW, fgd) +
 			clipboard->nFiles * sizeof(FILEDESCRIPTORW);
@@ -3560,7 +3634,7 @@ wf_cliprdr_server_format_data_request(CliprdrClientContext *context,
 			rc = CHANNEL_RC_NO_MEMORY;
 		}
 
-		IDataObject_Release(dataObj);
+		/* dataObj already released above */
 	}
 	else
 	{
@@ -3774,6 +3848,8 @@ wf_cliprdr_server_file_contents_request(CliprdrClientContext *context,
 		return ERROR_INTERNAL_ERROR;
 	}
 
+  ZeroMemory(&vStgMedium, sizeof(STGMEDIUM));
+
 	// Refuse an unknown request type, or a range over the cap, before allocating for it. Clients
 	// of this version split larger reads; an older Windows client reading more in one
 	// IStream::Read fails, as with unix owners.
@@ -3841,69 +3917,71 @@ wf_cliprdr_server_file_contents_request(CliprdrClientContext *context,
 
 	hRet = OleGetClipboard(&pDataObj);
 
-	if (FAILED(hRet))
-	{
-		printf("filecontents: get ole clipboard failed.\n");
-		rc = ERROR_INTERNAL_ERROR;
-		goto exit;
-	}
+  if (FAILED(hRet))
+  {
+          DEBUG_CLIPRDR("filecontents: OleGetClipboard failed (0x%08lx), falling back to disk read", (unsigned long)hRet);
+          pDataObj = NULL;
+          bIsStreamFile = FALSE;
+  }
+  else
+  {
+        ZeroMemory(&vFormatEtc, sizeof(FORMATETC));
+        	ZeroMemory(&vStgMedium, sizeof(STGMEDIUM));
+        	vFormatEtc.cfFormat = RegisterClipboardFormat(CFSTR_FILECONTENTS);
+        	vFormatEtc.tymed = TYMED_ISTREAM;
+        	vFormatEtc.dwAspect = 1;
+        	vFormatEtc.lindex = fileContentsRequest->listIndex;
+        	vFormatEtc.ptd = NULL;
 
-	ZeroMemory(&vFormatEtc, sizeof(FORMATETC));
-	ZeroMemory(&vStgMedium, sizeof(STGMEDIUM));
-	vFormatEtc.cfFormat = RegisterClipboardFormat(CFSTR_FILECONTENTS);
-	vFormatEtc.tymed = TYMED_ISTREAM;
-	vFormatEtc.dwAspect = 1;
-	vFormatEtc.lindex = fileContentsRequest->listIndex;
-	vFormatEtc.ptd = NULL;
+        	if (GetClipboardSequenceNumber() != clipboard->file_list_seq)
+        	{
+        		// The clipboard changed after the peer got its file list. The live FileContents
+        		// belongs to the new copy, so reading it would splice another file into this one.
+        		bIsStreamFile = FALSE;
+        	}
+        	else if ((uStreamIdStc != fileContentsRequest->streamId) ||
+        		(uConnIdStc != fileContentsRequest->connID) || !pStreamStc)
+        	{
+        		LPENUMFORMATETC pEnumFormatEtc;
+        		ULONG CeltFetched;
+        		FORMATETC vFormatEtc2;
 
-	if (GetClipboardSequenceNumber() != clipboard->file_list_seq)
-	{
-		// The clipboard changed after the peer got its file list. The live FileContents
-		// belongs to the new copy, so reading it would splice another file into this one.
-		bIsStreamFile = FALSE;
-	}
-	else if ((uStreamIdStc != fileContentsRequest->streamId) ||
-		(uConnIdStc != fileContentsRequest->connID) || !pStreamStc)
-	{
-		LPENUMFORMATETC pEnumFormatEtc;
-		ULONG CeltFetched;
-		FORMATETC vFormatEtc2;
+        		if (pStreamStc)
+        		{
+        			IStream_Release(pStreamStc);
+        			pStreamStc = NULL;
+        		}
 
-		if (pStreamStc)
-		{
-			IStream_Release(pStreamStc);
-			pStreamStc = NULL;
-		}
+        		bIsStreamFile = FALSE;
+        		hRet = IDataObject_EnumFormatEtc(pDataObj, DATADIR_GET, &pEnumFormatEtc);
 
-		bIsStreamFile = FALSE;
-		hRet = IDataObject_EnumFormatEtc(pDataObj, DATADIR_GET, &pEnumFormatEtc);
+        		if (hRet == S_OK)
+        		{
+        			do
+        			{
+        				hRet = IEnumFORMATETC_Next(pEnumFormatEtc, 1, &vFormatEtc2, &CeltFetched);
 
-		if (hRet == S_OK)
-		{
-			do
-			{
-				hRet = IEnumFORMATETC_Next(pEnumFormatEtc, 1, &vFormatEtc2, &CeltFetched);
+        				if (hRet == S_OK)
+        				{
+        					if (vFormatEtc2.cfFormat == RegisterClipboardFormat(CFSTR_FILECONTENTS))
+        					{
+        						hRet = IDataObject_GetData(pDataObj, &vFormatEtc, &vStgMedium);
 
-				if (hRet == S_OK)
-				{
-					if (vFormatEtc2.cfFormat == RegisterClipboardFormat(CFSTR_FILECONTENTS))
-					{
-						hRet = IDataObject_GetData(pDataObj, &vFormatEtc, &vStgMedium);
+        						if (hRet == S_OK)
+        						{
+        							pStreamStc = vStgMedium.pstm;
+        							uStreamIdStc = fileContentsRequest->streamId;
+        							uConnIdStc = fileContentsRequest->connID;
+        							bIsStreamFile = TRUE;
+        						}
 
-						if (hRet == S_OK)
-						{
-							pStreamStc = vStgMedium.pstm;
-							uStreamIdStc = fileContentsRequest->streamId;
-							uConnIdStc = fileContentsRequest->connID;
-							bIsStreamFile = TRUE;
-						}
-
-						break;
-					}
-				}
-			} while (hRet == S_OK);
-		}
-	}
+        						break;
+        					}
+        				}
+        			} while (hRet == S_OK);
+        		}
+        	}
+  }
 
 	if (bIsStreamFile == TRUE)
 	{
