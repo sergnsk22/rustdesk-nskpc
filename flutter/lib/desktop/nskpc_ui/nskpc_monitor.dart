@@ -108,7 +108,7 @@ class _NskpcMonitorPanelState extends State<NskpcMonitorPanel> {
             width: _w,
             child: MouseRegion(
               cursor: SystemMouseCursors.basic,
-              child: _card(context, m, pos),
+              child: _card(context, m, pos, Offset(maxX, maxY)),
             ),
           ),
         ]);
@@ -116,7 +116,7 @@ class _NskpcMonitorPanelState extends State<NskpcMonitorPanel> {
     });
   }
 
-  Widget _card(BuildContext context, NskpcMonitor m, Offset pos) {
+  Widget _card(BuildContext context, NskpcMonitor m, Offset pos, Offset limit) {
     final theme = Theme.of(context);
     return Material(
       elevation: 10,
@@ -127,7 +127,11 @@ class _NskpcMonitorPanelState extends State<NskpcMonitorPanel> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onPanUpdate: (d) => setState(() => m.position = pos + d.delta),
+            onPanUpdate: (d) => setState(() {
+              final next = (m.position ?? pos) + d.delta;
+              m.position = Offset(next.dx.clamp(0.0, limit.dx),
+                  next.dy.clamp(0.0, limit.dy));
+            }),
             child: Row(children: [
               for (final t in const ['Графики', 'Процессы'])
                 TextButton(
