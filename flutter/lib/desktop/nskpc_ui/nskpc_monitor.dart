@@ -27,6 +27,7 @@ class NskpcMonitor {
   final RxInt revision = 0.obs;
   final RxBool open = false.obs;
   Offset? position;
+  double width = 380, height = 418;
   int rangeSec = 60; // 0 = весь сеанс
 
   Timer? _timer;
@@ -87,7 +88,8 @@ class NskpcMonitorPanel extends StatefulWidget {
 }
 
 class _NskpcMonitorPanelState extends State<NskpcMonitorPanel> {
-  static const double _w = 380, _h = 418;
+  static const double _minW = 340, _minH = 300;
+  double _chartH = 72;
   int? _confirmPid;
 
   @override
@@ -97,18 +99,22 @@ class _NskpcMonitorPanelState extends State<NskpcMonitorPanel> {
     return Obx(() {
       if (!m.open.value) return const SizedBox.shrink();
       return LayoutBuilder(builder: (context, box) {
-        final maxX = math.max(0.0, box.maxWidth - _w);
-        final maxY = math.max(0.0, box.maxHeight - _h);
+        final w = m.width.clamp(_minW, math.max(_minW, box.maxWidth)).toDouble();
+        final h = m.height.clamp(_minH, math.max(_minH, box.maxHeight)).toDouble();
+        _chartH = math.max(40.0, (h - 210) / 3);
+        final maxX = math.max(0.0, box.maxWidth - w);
+        final maxY = math.max(0.0, box.maxHeight - h);
         final p = m.position ?? Offset(maxX - 16, 72);
         final pos = Offset(p.dx.clamp(0.0, maxX), p.dy.clamp(0.0, maxY));
         return Stack(children: [
           Positioned(
             left: pos.dx,
             top: pos.dy,
-            width: _w,
+            width: w,
+            height: h,
             child: MouseRegion(
               cursor: SystemMouseCursors.basic,
-              child: _card(context, m, pos, Offset(maxX, maxY)),
+              child: _card(context, m, pos, Offset(maxX, maxY), Size(box.maxWidth, box.maxHeight)),
             ),
           ),
         ]);
@@ -116,7 +122,37 @@ class _NskpcMonitorPanelState extends State<NskpcMonitorPanel> {
     });
   }
 
-  Widget _card(BuildContext context, NskpcMonitor m, Offset pos, Offset limit) {
+  Widget _card(BuildContext context, NskpcMonitor m, Offset pos, Offset limit,
+      Size box) {
+    final hint = Theme.of(context).colorScheme.onSurface.withOpacity(0.45);
+    return Stack(fit: StackFit.expand, children: [
+      _cardBody(context, m, pos, limit),
+      Positioned(
+        right: 2,
+        bottom: 2,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.resizeDownRight,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanUpdate: (d) => setState(() {
+              m.width = (m.width + d.delta.dx)
+                  .clamp(_minW, math.max(_minW, box.width - pos.dx))
+                  .toDouble();
+              m.height = (m.height + d.delta.dy)
+                  .clamp(_minH, math.max(_minH, box.height - pos.dy))
+                  .toDouble();
+            }),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Icon(Icons.south_east_rounded, size: 14, color: hint),
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _cardBody(BuildContext context, NskpcMonitor m, Offset pos, Offset limit) {
     final theme = Theme.of(context);
     return Material(
       elevation: 10,
@@ -124,7 +160,7 @@ class _NskpcMonitorPanelState extends State<NskpcMonitorPanel> {
       color: theme.dialogBackgroundColor,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: Column(children: [
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onPanUpdate: (d) => setState(() {
@@ -204,9 +240,7 @@ class _NskpcMonitorPanelState extends State<NskpcMonitorPanel> {
         child: Text(text,
             textAlign: TextAlign.right, style: const TextStyle(fontSize: 11)));
 
-    return SizedBox(
-      height: 340,
-      child: Column(children: [
+    return Expanded(child: Column(children: [
         Row(children: [
           const Expanded(
               child: Text('Процесс',
@@ -242,7 +276,7 @@ class _NskpcMonitorPanelState extends State<NskpcMonitorPanel> {
                       child: Text('${p[1]}',
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 11.5))),
-                  cell('${p[2]}', 52),
+                  cell((p[2] as num).toStringAsFixed(1), 52),
                   cell('${p[3]}', 62),
                   cell('${p[4]}', 62),
                   SizedBox(
@@ -318,7 +352,7 @@ class _NskpcMonitorPanelState extends State<NskpcMonitorPanel> {
         ]),
         const SizedBox(height: 4),
         SizedBox(
-          height: 72,
+          height: _chartH,
           child: CustomPaint(
             painter: _ChartPainter(data, value, color,
                 onSurface.withOpacity(0.1), m.rangeSec, m.revision.value),
