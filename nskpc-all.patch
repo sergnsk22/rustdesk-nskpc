@@ -1,0 +1,998 @@
+diff --git a/flutter/lib/desktop/nskpc_ui/nskpc_monitor.dart b/flutter/lib/desktop/nskpc_ui/nskpc_monitor.dart
+new file mode 100644
+index 000000000..0f0ad7f1c
+--- /dev/null
++++ b/flutter/lib/desktop/nskpc_ui/nskpc_monitor.dart
+@@ -0,0 +1,401 @@
++import 'dart:async';
++import 'dart:convert';
++import 'dart:math' as math;
++
++import 'package:flutter/material.dart';
++import 'package:flutter_hbb/models/model.dart';
++import 'package:flutter_hbb/models/platform_model.dart';
++import 'package:get/get.dart';
++
++import 'nskpc_sysinfo.dart';
++import 'nskpc_theme.dart';
++
++/// Сбор истории CPU/RAM/диска за сеанс. Живёт вместе с RemotePage,
++/// поэтому сворачивание панели инструментов не прерывает графики.
++class NskpcMonitor {
++  NskpcMonitor._(this.peerId, this.ffi);
++
++  static final Map<String, NskpcMonitor> _all = {};
++  static NskpcMonitor? of(String peerId) => _all[peerId];
++
++  // 12 часов при опросе раз в 2 секунды.
++  static const int _maxSamples = 21600;
++
++  final String peerId;
++  final FFI ffi;
++  final List<NskpcTelemetrySample> history = [];
++  final RxInt revision = 0.obs;
++  final RxBool open = false.obs;
++  Offset? position;
++  int rangeSec = 60; // 0 = весь сеанс
++
++  Timer? _timer;
++  final RxList<List<dynamic>> processes = <List<dynamic>>[].obs;
++  int tab = 0; // 0 графики, 1 процессы
++  int sortColumn = 3; // 2 ЦП, 3 память, 4 ввод-вывод
++
++  void updateProcesses(String raw) {
++    try {
++      processes.value = (json.decode(raw) as List).cast<List<dynamic>>();
++    } catch (_) {}
++  }
++
++  void send(String request) {
++    bind.sessionPeerOption(
++        sessionId: ffi.sessionId, name: 'nskpc-custom-req', value: request);
++  }
++  Worker? _worker;
++
++  static void start(String peerId, FFI ffi) {
++    stop(peerId);
++    final m = NskpcMonitor._(peerId, ffi);
++    _all[peerId] = m;
++    m._worker = ever<NskpcTelemetrySample?>(
++        NskpcSysInfoStore.telemetryFor(peerId), (s) {
++      if (s == null) return;
++      m.history.add(s);
++      if (m.history.length > _maxSamples) m.history.removeAt(0);
++      m.revision.value++;
++    });
++    m._timer = Timer.periodic(const Duration(seconds: 2), (_) => m._poll());
++  }
++
++  static void stop(String peerId) {
++    final m = _all.remove(peerId);
++    if (m == null) return;
++    m._timer?.cancel();
++    m._worker?.dispose();
++    NskpcSysInfoStore.clearTelemetry(peerId);
++  }
++
++  void _poll() {
++    final pi = ffi.ffiModel.pi;
++    if (pi.isSet.value && pi.supportsNskpcTelemetry) {
++      NskpcSysInfoStore.requestTelemetry(ffi.sessionId);
++      if (open.value && tab == 1) send('nskpc:procs_req');
++    }
++  }
++}
++
++/// Плавающее окно с графиками поверх удалённого экрана.
++class NskpcMonitorPanel extends StatefulWidget {
++  final String peerId;
++  const NskpcMonitorPanel({Key? key, required this.peerId}) : super(key: key);
++
++  @override
++  State<NskpcMonitorPanel> createState() => _NskpcMonitorPanelState();
++}
++
++class _NskpcMonitorPanelState extends State<NskpcMonitorPanel> {
++  static const double _w = 380, _h = 418;
++  int? _confirmPid;
++
++  @override
++  Widget build(BuildContext context) {
++    final m = NskpcMonitor.of(widget.peerId);
++    if (m == null) return const SizedBox.shrink();
++    return Obx(() {
++      if (!m.open.value) return const SizedBox.shrink();
++      return LayoutBuilder(builder: (context, box) {
++        final maxX = math.max(0.0, box.maxWidth - _w);
++        final maxY = math.max(0.0, box.maxHeight - _h);
++        final p = m.position ?? Offset(maxX - 16, 72);
++        final pos = Offset(p.dx.clamp(0.0, maxX), p.dy.clamp(0.0, maxY));
++        return Stack(children: [
++          Positioned(
++            left: pos.dx,
++            top: pos.dy,
++            width: _w,
++            child: MouseRegion(
++              cursor: SystemMouseCursors.basic,
++              child: _card(context, m, pos),
++            ),
++          ),
++        ]);
++      });
++    });
++  }
++
++  Widget _card(BuildContext context, NskpcMonitor m, Offset pos) {
++    final theme = Theme.of(context);
++    return Material(
++      elevation: 10,
++      borderRadius: BorderRadius.circular(12),
++      color: theme.dialogBackgroundColor,
++      child: Padding(
++        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
++        child: Column(mainAxisSize: MainAxisSize.min, children: [
++          GestureDetector(
++            behavior: HitTestBehavior.opaque,
++            onPanUpdate: (d) => setState(() => m.position = pos + d.delta),
++            child: Row(children: [
++              for (final t in const ['Графики', 'Процессы'])
++                TextButton(
++                  onPressed: () => setState(() {
++                    m.tab = t == 'Графики' ? 0 : 1;
++                    if (m.tab == 1) m.send('nskpc:procs_req');
++                  }),
++                  child: Text(t,
++                      style: TextStyle(
++                          fontSize: 13,
++                          fontWeight: (m.tab == 0) == (t == 'Графики')
++                              ? FontWeight.w800
++                              : FontWeight.w400)),
++                ),
++              const Spacer(),
++              IconButton(
++                icon: const Icon(Icons.close_rounded, size: 18),
++                tooltip: 'Закрыть',
++                onPressed: () => m.open.value = false,
++              ),
++            ]),
++          ),
++          if (m.tab == 1) _processes(m),
++          if (m.tab == 0) Row(children: [
++            for (final r in const [
++              [60, '1 мин'],
++              [300, '5 мин'],
++              [0, 'Весь сеанс'],
++            ])
++              Padding(
++                padding: const EdgeInsets.only(right: 6),
++                child: ChoiceChip(
++                  label: Text(r[1] as String,
++                      style: const TextStyle(fontSize: 11)),
++                  selected: m.rangeSec == r[0],
++                  onSelected: (_) => setState(() => m.rangeSec = r[0] as int),
++                ),
++              ),
++          ]),
++          if (m.tab == 0) Obx(() {
++            final _ = m.revision.value;
++            final data = _visible(m);
++            return Column(children: [
++              _chart(context, m, data, 'Процессор', NskpcColors.bluePrimary,
++                  (s) => s.cpu),
++              _chart(context, m, data, 'Память', NskpcColors.purplePrimary,
++                  (s) => s.ram),
++              _chart(context, m, data, 'Активность диска',
++                  NskpcColors.statusReady, (s) => s.hdd),
++            ]);
++          }),
++        ]),
++      ),
++    );
++  }
++
++  Widget _processes(NskpcMonitor m) {
++    Widget head(String title, int column, double width) => InkWell(
++          onTap: () => setState(() => m.sortColumn = column),
++          child: SizedBox(
++            width: width,
++            child: Text(m.sortColumn == column ? '$title ▼' : title,
++                textAlign: TextAlign.right,
++                style:
++                    const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
++          ),
++        );
++    Widget cell(String text, double width) => SizedBox(
++        width: width,
++        child: Text(text,
++            textAlign: TextAlign.right, style: const TextStyle(fontSize: 11)));
++
++    return SizedBox(
++      height: 340,
++      child: Column(children: [
++        Row(children: [
++          const Expanded(
++              child: Text('Процесс',
++                  style:
++                      TextStyle(fontSize: 11, fontWeight: FontWeight.w700))),
++          head('ЦП %', 2, 52),
++          head('МБ', 3, 62),
++          head('КБ/с', 4, 62),
++          const SizedBox(width: 62),
++        ]),
++        const Divider(height: 8),
++        Expanded(
++          child: Obx(() {
++            if (m.processes.isEmpty) {
++              return const Center(
++                  child: Text(
++                      'Ждём список. Если он не появится,\nобновите программу на удалённом ПК.',
++                      textAlign: TextAlign.center,
++                      style: TextStyle(fontSize: 12)));
++            }
++            final rows = m.processes.toList()
++              ..sort((a, b) =>
++                  (b[m.sortColumn] as num).compareTo(a[m.sortColumn] as num));
++            return ListView.builder(
++              itemCount: rows.length,
++              itemExtent: 26,
++              itemBuilder: (_, i) {
++                final p = rows[i];
++                final pid = p[0] as int;
++                final confirm = _confirmPid == pid;
++                return Row(children: [
++                  Expanded(
++                      child: Text('${p[1]}',
++                          overflow: TextOverflow.ellipsis,
++                          style: const TextStyle(fontSize: 11.5))),
++                  cell('${p[2]}', 52),
++                  cell('${p[3]}', 62),
++                  cell('${p[4]}', 62),
++                  SizedBox(
++                    width: 62,
++                    child: p[5] == true || !m.ffi.ffiModel.keyboard
++                        ? null
++                        : TextButton(
++                            onPressed: () => setState(() {
++                              if (confirm) {
++                                m.send('nskpc:kill:$pid:${p[1]}');
++                                _confirmPid = null;
++                              } else {
++                                _confirmPid = pid;
++                              }
++                            }),
++                            child: Text(confirm ? 'Точно?' : 'Снять',
++                                style: TextStyle(
++                                    fontSize: 11,
++                                    color: confirm
++                                        ? NskpcColors.statusError
++                                        : null)),
++                          ),
++                  ),
++                ]);
++              },
++            );
++          }),
++        ),
++      ]),
++    );
++  }
++
++  List<NskpcTelemetrySample> _visible(NskpcMonitor m) {
++    if (m.rangeSec == 0 || m.history.isEmpty) return m.history;
++    final from =
++        m.history.last.updatedAt.subtract(Duration(seconds: m.rangeSec));
++    var i = m.history.length;
++    while (i > 0 && m.history[i - 1].updatedAt.isAfter(from)) {
++      i--;
++    }
++    return m.history.sublist(i);
++  }
++
++  Widget _chart(
++      BuildContext context,
++      NskpcMonitor m,
++      List<NskpcTelemetrySample> data,
++      String title,
++      Color color,
++      int Function(NskpcTelemetrySample) value) {
++    var sum = 0, peak = 0;
++    for (final s in data) {
++      sum += value(s);
++      peak = math.max(peak, value(s));
++    }
++    var summary = 'ждём данные';
++    if (data.isNotEmpty) {
++      summary = 'сейчас ${value(data.last)}%, '
++          'среднее ${(sum / data.length).round()}%, пик $peak%';
++    }
++    final onSurface = Theme.of(context).colorScheme.onSurface;
++    return Padding(
++      padding: const EdgeInsets.only(top: 10),
++      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
++        Row(children: [
++          Text(title,
++              style:
++                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
++          const Spacer(),
++          Text(summary,
++              style:
++                  TextStyle(fontSize: 11, color: onSurface.withOpacity(0.65))),
++        ]),
++        const SizedBox(height: 4),
++        SizedBox(
++          height: 72,
++          child: CustomPaint(
++            painter: _ChartPainter(data, value, color,
++                onSurface.withOpacity(0.1), m.rangeSec, m.revision.value),
++          ),
++        ),
++      ]),
++    );
++  }
++}
++
++class _ChartPainter extends CustomPainter {
++  _ChartPainter(this.data, this.value, this.color, this.grid, this.rangeSec,
++      this.revision);
++
++  final List<NskpcTelemetrySample> data;
++  final int Function(NskpcTelemetrySample) value;
++  final Color color;
++  final Color grid;
++  final int rangeSec;
++  final int revision;
++
++  @override
++  void paint(Canvas canvas, Size size) {
++    final gridPaint = Paint()
++      ..color = grid
++      ..strokeWidth = 1;
++    for (var i = 0; i <= 4; i++) {
++      final y = size.height * i / 4;
++      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
++    }
++    if (data.isEmpty) return;
++
++    final end = data.last.updatedAt;
++    final spanMs = rangeSec > 0
++        ? rangeSec * 1000
++        : math.max(
++            60000, end.difference(data.first.updatedAt).inMilliseconds);
++
++    // Не больше одной точки на пиксель; берём максимум, чтобы не терять пики.
++    final segments = <List<Offset>>[];
++    DateTime? prev;
++    for (final s in data) {
++      final age = end.difference(s.updatedAt).inMilliseconds;
++      final x = (size.width * (1 - age / spanMs)).floorToDouble();
++      final y = size.height * (1 - value(s) / 100);
++      // Пауза в данных (обрыв связи) показывается разрывом линии.
++      if (prev == null || s.updatedAt.difference(prev).inSeconds > 6) {
++        segments.add([]);
++      }
++      prev = s.updatedAt;
++      final seg = segments.last;
++      if (seg.isNotEmpty && seg.last.dx == x) {
++        seg.last = Offset(x, math.min(seg.last.dy, y));
++      } else {
++        seg.add(Offset(x, y));
++      }
++    }
++
++    final line = Paint()
++      ..color = color
++      ..style = PaintingStyle.stroke
++      ..strokeWidth = 1.6;
++    final fill = Paint()..color = color.withOpacity(0.16);
++    canvas.clipRect(Offset.zero & size);
++    for (final seg in segments) {
++      final path = Path()..moveTo(seg.first.dx, seg.first.dy);
++      for (final o in seg.skip(1)) {
++        path.lineTo(o.dx, o.dy);
++      }
++      final area = Path.from(path)
++        ..lineTo(seg.last.dx, size.height)
++        ..lineTo(seg.first.dx, size.height)
++        ..close();
++      canvas.drawPath(area, fill);
++      canvas.drawPath(path, line);
++    }
++  }
++
++  @override
++  bool shouldRepaint(_ChartPainter old) =>
++      old.revision != revision ||
++      old.rangeSec != rangeSec ||
++      old.grid != grid;
++}
+diff --git a/flutter/lib/desktop/nskpc_ui/nskpc_sysinfo.dart b/flutter/lib/desktop/nskpc_ui/nskpc_sysinfo.dart
+index e3c296fd9..dedaeb4ae 100644
+--- a/flutter/lib/desktop/nskpc_ui/nskpc_sysinfo.dart
++++ b/flutter/lib/desktop/nskpc_ui/nskpc_sysinfo.dart
+@@ -527,6 +527,68 @@ class NskpcSysInfoStore {
+     }
+   }
+ 
++  static Widget _buildBsodSection(
++      NskpcSysInfoSnapshot snap, Color accent, bool isDark) {
++    Map<String, dynamic> j;
++    try {
++      j = Map<String, dynamic>.from(json.decode(snap.rawJson) as Map);
++    } catch (_) {
++      return const SizedBox.shrink();
++    }
++    // Старая версия на удалённом ПК не присылает это поле.
++    if (j['bsod'] is! List) return const SizedBox.shrink();
++    final list = (j['bsod'] as List).whereType<Map>().toList();
++    final error = (j['bsod_error'] ?? '').toString();
++
++    String date(dynamic t) {
++      final d = DateTime.fromMillisecondsSinceEpoch(
++          ((t as num?)?.toInt() ?? 0) * 1000);
++      String two(int v) => v.toString().padLeft(2, '0');
++      return '${two(d.day)}.${two(d.month)}.${d.year} ${two(d.hour)}:${two(d.minute)}';
++    }
++
++    String suspect(Map c) {
++      final s = (c['suspect'] ?? '').toString();
++      if (s.isEmpty) return 'по дампу не определить';
++      return c['by_address'] == true
++          ? '$s (адрес сбоя внутри него)'
++          : '$s (только след в стеке, не доказательство)';
++    }
++
++    return Padding(
++      padding: const EdgeInsets.only(top: 12),
++      child: _buildSectionCard(
++        title: 'Синие экраны',
++        icon: Icons.report_problem_outlined,
++        accent: accent,
++        isDark: isDark,
++        children: [
++          if (error.isNotEmpty) _kvRow('Внимание', error, isDark),
++          if (list.isEmpty && error.isEmpty)
++            _kvRow('Дампы', 'Не найдены', isDark),
++          for (final c in list)
++            ExpansionTile(
++              tilePadding: EdgeInsets.zero,
++              expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
++              title: Text('${date(c['time'])}: ${c['meaning']}',
++                  style: const TextStyle(fontSize: 13)),
++              subtitle: Text('${c['code']} ${c['name']}',
++                  style: const TextStyle(fontSize: 11.5)),
++              children: [
++                _kvRow('Вероятный виновник', suspect(c), isDark),
++                _kvRow('Что проверить', '${c['advice']}', isDark),
++                _kvRow('Модули в стеке',
++                    (c['stack'] as List? ?? []).join(', '), isDark),
++                _kvRow('Параметры',
++                    (c['params'] as List? ?? []).join(', '), isDark),
++                _kvRow('Файл', '${c['file']}', isDark),
++              ],
++            ),
++        ],
++      ),
++    );
++  }
++
+   static Future<void> showDialogForPeer(
+     BuildContext context, {
+     required String peerId,
+@@ -678,6 +740,7 @@ class NskpcSysInfoStore {
+                                 _kvRow('Видеокарта', snap.gpus.join('\n'), isDark),
+                             ],
+                           ),
++                          _buildBsodSection(snap, accent, isDark),
+                           if (snap.volumes.isNotEmpty) ...[
+                             const SizedBox(height: 12),
+                             _buildSectionCard(
+diff --git a/flutter/lib/desktop/pages/remote_page.dart b/flutter/lib/desktop/pages/remote_page.dart
+index f258b9cec..f7061fed4 100644
+--- a/flutter/lib/desktop/pages/remote_page.dart
++++ b/flutter/lib/desktop/pages/remote_page.dart
+@@ -28,6 +28,7 @@ import 'macos_full_screen_focus_recovery.dart';
+ 
+ import 'package:flutter_hbb/native/custom_cursor.dart'
+     if (dart.library.html) 'package:flutter_hbb/web/custom_cursor.dart';
++import '../nskpc_ui/nskpc_monitor.dart';
+ 
+ final SimpleWrapper<bool> _firstEnterImage = SimpleWrapper(false);
+ 
+@@ -205,6 +206,7 @@ class _RemotePageState extends State<RemotePage>
+     _ffi.ffiModel.updateEventListener(sessionId, widget.id);
+     _ffi.qualityMonitorModel.checkShowQualityMonitor(sessionId);
+     _ffi.dialogManager.loadMobileActionsOverlayVisible();
++    NskpcMonitor.start(widget.id, _ffi);
+     WidgetsBinding.instance.addPostFrameCallback((_) {
+       // Session option should be set after models.dart/FFI.start
+       _showRemoteCursor.value = bind.sessionGetToggleOptionSync(
+@@ -689,6 +691,7 @@ class _RemotePageState extends State<RemotePage>
+     }
+     DesktopMultiWindow.removeListener(this);
+     _ffi.dialogManager.hideMobileActionsOverlay();
++    NskpcMonitor.stop(widget.id);
+     _ffi.imageModel.disposeImage();
+     _ffi.cursorModel.disposeImages();
+     _rawKeyFocusNode.dispose();
+@@ -800,6 +803,7 @@ class _RemotePageState extends State<RemotePage>
+               _ffi.ffiModel.pi.isSet.isFalse ? emptyOverlay() : Offstage(),
+             ],
+           ),
++          Positioned.fill(child: NskpcMonitorPanel(peerId: widget.id)),
+         ],
+       );
+     }
+diff --git a/flutter/lib/desktop/widgets/remote_toolbar.dart b/flutter/lib/desktop/widgets/remote_toolbar.dart
+index ca2938565..c5287f3d5 100644
+--- a/flutter/lib/desktop/widgets/remote_toolbar.dart
++++ b/flutter/lib/desktop/widgets/remote_toolbar.dart
+@@ -25,6 +25,7 @@ import './popup_menu.dart';
+ import './kb_layout_type_chooser.dart';
+ import '../nskpc_ui/nskpc_theme.dart';
+ import '../nskpc_ui/nskpc_sysinfo.dart';
++import '../nskpc_ui/nskpc_monitor.dart';
+ import '../nskpc_ui/nskpc_ui_controller.dart';
+ import 'package:flutter_hbb/utils/scale.dart';
+ import 'package:flutter_hbb/common/widgets/custom_scale_base.dart';
+@@ -3920,43 +3921,6 @@ class _NskpcTelemetryPill extends StatefulWidget {
+ }
+ 
+ class _NskpcTelemetryPillState extends State<_NskpcTelemetryPill> {
+-  Timer? _timer;
+-  Worker? _piWorker;
+-
+-  @override
+-  void initState() {
+-    super.initState();
+-    _syncPolling();
+-    _piWorker = ever<bool>(widget.ffi.ffiModel.pi.isSet, (_) {
+-      _syncPolling();
+-    });
+-  }
+-
+-  void _syncPolling() {
+-    final pi = widget.ffi.ffiModel.pi;
+-    if (pi.isSet.value && pi.supportsNskpcTelemetry) {
+-      if (_timer == null) {
+-        NskpcSysInfoStore.requestTelemetry(widget.ffi.sessionId);
+-        _timer = Timer.periodic(const Duration(seconds: 2), (_) {
+-          if (!mounted) return;
+-          if (!widget.ffi.ffiModel.pi.supportsNskpcTelemetry) return;
+-          NskpcSysInfoStore.requestTelemetry(widget.ffi.sessionId);
+-        });
+-      }
+-    } else {
+-      _timer?.cancel();
+-      _timer = null;
+-    }
+-  }
+-
+-  @override
+-  void dispose() {
+-    _piWorker?.dispose();
+-    _timer?.cancel();
+-    NskpcSysInfoStore.clearTelemetry(widget.id);
+-    super.dispose();
+-  }
+-
+   Color _meterColor(int pct) {
+     if (pct >= 90) return NskpcColors.statusError;
+     if (pct >= 75) return NskpcColors.statusConnecting;
+@@ -4029,19 +3993,13 @@ class _NskpcTelemetryPillState extends State<_NskpcTelemetryPill> {
+           ? ' (${(sample.ramUsedMb / 1024).toStringAsFixed(1)} / ${(sample.ramTotalMb / 1024).toStringAsFixed(1)} ГБ)'
+           : '';
+       final tip =
+-          'ЦП: $cpu% · ОЗУ: $ram%$ramDetail · Диск: $hdd%\nНажмите, чтобы открыть «О системе»';
++          'ЦП: $cpu% · ОЗУ: $ram%$ramDetail · Диск: $hdd%\nНажмите, чтобы открыть графики';
+ 
+       return Tooltip(
+         message: tip,
+         child: InkWell(
+           borderRadius: BorderRadius.circular(_ToolbarTheme.iconRadius),
+-          onTap: () => NskpcSysInfoStore.showDialogForPeer(
+-            context,
+-            peerId: widget.id,
+-            title: pi.hostname,
+-            activeSessionId: widget.ffi.sessionId,
+-            canRefresh: pi.supportsNskpcDiag,
+-          ),
++          onTap: () => NskpcMonitor.of(widget.id)?.open.toggle(),
+           child: Container(
+             margin: EdgeInsets.symmetric(
+               horizontal: _ToolbarTheme.buttonHMargin + 1,
+diff --git a/flutter/lib/models/model.dart b/flutter/lib/models/model.dart
+index c38d8a4dc..c9352b72e 100644
+--- a/flutter/lib/models/model.dart
++++ b/flutter/lib/models/model.dart
+@@ -51,6 +51,7 @@ import 'package:flutter_hbb/generated_bridge.dart'
+     if (dart.library.html) 'package:flutter_hbb/web/bridge.dart';
+ import 'package:flutter_hbb/native/custom_cursor.dart'
+     if (dart.library.html) 'package:flutter_hbb/web/custom_cursor.dart';
++import '../desktop/nskpc_ui/nskpc_monitor.dart';
+ 
+ typedef HandleMsgBox = Function(Map<String, dynamic> evt, String id);
+ typedef ReconnectHandle = Function(OverlayDialogManager, SessionID, bool);
+@@ -486,6 +487,10 @@ class FfiModel with ChangeNotifier {
+           NskpcSysInfoStore.saveFromSession(peerId, payload);
+         } else if (kind == 'nskpc:telemetry' && payload.isNotEmpty) {
+           NskpcSysInfoStore.updateTelemetry(peerId, payload);
++        } else if (kind == 'nskpc:procs') {
++          NskpcMonitor.of(peerId)?.updateProcesses(payload);
++        } else if (kind == 'nskpc:kill') {
++          showToast(payload);
+         }
+       } else {
+         debugPrint('Event is not handled in the fixed branch: $name');
+diff --git a/src/lib.rs b/src/lib.rs
+index 0f0d78faf..ebae7b5bb 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -54,6 +54,10 @@ mod nskpc;
+ pub(crate) mod nskpc_coord;
+ #[cfg(not(any(target_os = "android", target_os = "ios")))]
+ pub(crate) mod nskpc_sysinfo;
++#[cfg(windows)]
++mod nskpc_bsod;
++#[cfg(not(any(target_os = "android", target_os = "ios")))]
++mod nskpc_procs;
+ mod lang;
+ #[cfg(not(any(target_os = "android", target_os = "ios")))]
+ mod port_forward;
+diff --git a/src/nskpc_bsod.rs b/src/nskpc_bsod.rs
+new file mode 100644
+index 000000000..e093132e4
+--- /dev/null
++++ b/src/nskpc_bsod.rs
+@@ -0,0 +1,130 @@
++//! NSKPC: разбор малых дампов ядра x64 (C:\Windows\Minidump) без сторонних программ.
++
++pub struct Crash {
++    pub file: String,
++    pub time: u64, // unix, секунды
++    pub code: u32,
++    pub params: [u64; 4],
++    pub suspect: String, // пусто, если по дампу не определить
++    pub by_address: bool, // true: адрес сбоя внутри драйвера; false: только след в стеке
++    pub stack: Vec<String>,
++}
++
++fn u32_at(d: &[u8], o: usize) -> Option<u32> {
++    Some(u32::from_le_bytes(d.get(o..o.checked_add(4)?)?.try_into().ok()?))
++}
++
++fn u64_at(d: &[u8], o: usize) -> Option<u64> {
++    Some(u64::from_le_bytes(d.get(o..o.checked_add(8)?)?.try_into().ok()?))
++}
++
++/// Системные модули есть почти в любом стеке и виновниками обычно не бывают.
++fn is_core(name: &str) -> bool {
++    let n = name.to_ascii_lowercase();
++    ["ntoskrnl.exe", "ntkrnlmp.exe", "hal.dll", "wdf01000.sys", "ci.dll", "clfs.sys", "pshed.dll"]
++        .contains(&n.as_str())
++}
++
++pub fn parse(file: &str, d: &[u8]) -> Option<Crash> {
++    // Только 64-битный малый дамп (DumpType 4).
++    if d.get(..8)? != b"PAGEDU64" || u32_at(d, 0xF98)? != 4 {
++        return None;
++    }
++    let code = u32_at(d, 0x38)?;
++    let mut params = [0u64; 4];
++    for (i, p) in params.iter_mut().enumerate() {
++        *p = u64_at(d, 0x40 + i * 8)?;
++    }
++    let time = (u64_at(d, 0xFA8)? / 10_000_000).saturating_sub(11_644_473_600);
++
++    // TRIAGE_DUMP64 начинается с 0x2000.
++    let head = |i: usize| u32_at(d, 0x2000 + i * 4).map(|v| v as usize);
++    let (stack_off, stack_len) = (head(10)?, head(11)?);
++    let (list, count, pool) = (head(12)?, head(13)?, head(14)?);
++
++    let mut drivers: Vec<(u64, u64, String)> = Vec::new();
++    if count > 0 && count < 2000 && pool > list {
++        // Список модулей идёт прямо перед пулом строк, отсюда размер записи.
++        let stride = ((pool - list) / count) & !7;
++        for i in 0..count {
++            if stride < 0x50 {
++                break;
++            }
++            let e = list + i * stride;
++            let name_off = u32_at(d, e)? as usize;
++            let base = u64_at(d, e + 0x38)?;
++            let size = u32_at(d, e + 0x48)? as u64;
++            let len = (u32_at(d, name_off)? as usize).min(260);
++            let raw = d.get(name_off + 4..name_off + 4 + len * 2)?;
++            let wide: Vec<u16> = raw
++                .chunks_exact(2)
++                .map(|c| u16::from_le_bytes([c[0], c[1]]))
++                .collect();
++            let full = String::from_utf16_lossy(&wide);
++            let name = full.rsplit('\\').next().unwrap_or("").to_owned();
++            drivers.push((base, base.saturating_add(size), name));
++        }
++    }
++    let owner = |a: u64| {
++        drivers
++            .iter()
++            .find(|m| a >= m.0 && a < m.1)
++            .map(|m| m.2.clone())
++    };
++
++    // У этих кодов один из параметров является адресом сбойной инструкции.
++    let fault = match code {
++        0xD1 | 0x0A => Some(params[3]),
++        0x3B | 0x7E | 0x1E | 0x8E | 0x1000007E | 0x1000008E => Some(params[1]),
++        0x50 => Some(params[2]),
++        _ => None,
++    };
++
++    let mut stack: Vec<String> = Vec::new();
++    let end = stack_off.saturating_add(stack_len).min(d.len());
++    let mut o = stack_off;
++    while o + 8 <= end {
++        if let Some(name) = owner(u64_at(d, o)?) {
++            if !stack.contains(&name) {
++                stack.push(name);
++            }
++        }
++        o += 8;
++    }
++
++    let direct = fault.and_then(owner).filter(|n| !is_core(n));
++    let by_address = direct.is_some();
++    let suspect = direct
++        .or_else(|| stack.iter().find(|n| !is_core(n)).cloned())
++        .unwrap_or_default();
++    stack.truncate(8);
++
++    Some(Crash { file: file.to_owned(), time, code, params, suspect, by_address, stack })
++}
++
++/// Расшифровка кода: (имя, что это значит, что проверить).
++pub fn describe(code: u32) -> (&'static str, &'static str, &'static str) {
++    match code {
++        0x0A => ("IRQL_NOT_LESS_OR_EQUAL", "Драйвер обратился к недопустимому адресу памяти", "Обновить или откатить драйверы, проверить ОЗУ"),
++        0x1A => ("MEMORY_MANAGEMENT", "Повреждены структуры управления памятью", "Тест ОЗУ (MemTest86), снять разгон"),
++        0x1E | 0x1000007E | 0x7E => ("SYSTEM_THREAD_EXCEPTION", "Необработанная ошибка в системном коде или драйвере", "Обновить драйвер-виновник"),
++        0x8E | 0x1000008E => ("KERNEL_MODE_EXCEPTION", "Необработанное исключение в режиме ядра", "Проверить ОЗУ и драйверы"),
++        0x19 => ("BAD_POOL_HEADER", "Повреждён пул памяти ядра", "Драйверы, антивирус, ОЗУ"),
++        0x24 => ("NTFS_FILE_SYSTEM", "Сбой файловой системы NTFS", "chkdsk /f и SMART диска"),
++        0x3B => ("SYSTEM_SERVICE_EXCEPTION", "Ошибка при выполнении системного вызова", "Драйверы видеокарты и антивируса, sfc /scannow"),
++        0x50 => ("PAGE_FAULT_IN_NONPAGED_AREA", "Обращение к несуществующей странице памяти", "ОЗУ, недавно установленные драйверы"),
++        0x7A => ("KERNEL_DATA_INPAGE_ERROR", "Не удалось прочитать данные из файла подкачки", "Диск: SMART, кабель, контроллер"),
++        0x7B => ("INACCESSIBLE_BOOT_DEVICE", "Нет доступа к загрузочному диску", "Режим SATA в BIOS, драйвер контроллера"),
++        0x9F => ("DRIVER_POWER_STATE_FAILURE", "Драйвер завис при смене режима питания", "Драйверы сети и видео, отключить сон устройства"),
++        0xC2 => ("BAD_POOL_CALLER", "Драйвер неверно работает с памятью", "Обновить драйвер, удалить лишние фильтры"),
++        0xD1 => ("DRIVER_IRQL_NOT_LESS_OR_EQUAL", "Ошибка драйвера при обращении к памяти", "Обновить драйвер-виновник"),
++        0xEF => ("CRITICAL_PROCESS_DIED", "Завершился жизненно важный процесс Windows", "Диск, затем sfc /scannow и DISM"),
++        0x101 => ("CLOCK_WATCHDOG_TIMEOUT", "Ядро процессора перестало отвечать", "Перегрев, разгон, обновить BIOS"),
++        0x116 => ("VIDEO_TDR_FAILURE", "Видеодрайвер не отвечает", "Переустановить драйвер видеокарты, проверить перегрев"),
++        0x124 => ("WHEA_UNCORRECTABLE_ERROR", "Аппаратная ошибка", "Процессор, ОЗУ, питание, температуры"),
++        0x133 => ("DPC_WATCHDOG_VIOLATION", "Драйвер слишком долго удерживал процессор", "Драйверы и прошивка дисков, сети"),
++        0x139 => ("KERNEL_SECURITY_CHECK_FAILURE", "Нарушена целостность структур ядра", "Драйверы, затем ОЗУ"),
++        0x154 => ("UNEXPECTED_STORE_EXCEPTION", "Ошибка хранилища сжатой памяти", "Диск и его SMART"),
++        _ => ("", "Нет описания для этого кода", "Искать код в документации Microsoft"),
++    }
++}
+diff --git a/src/nskpc_procs.rs b/src/nskpc_procs.rs
+new file mode 100644
+index 000000000..4e2384049
+--- /dev/null
++++ b/src/nskpc_procs.rs
+@@ -0,0 +1,99 @@
++//! NSKPC: список процессов и их завершение по запросу мастера.
++
++use hbb_common::sysinfo::{Pid, System};
++use std::{sync::Mutex, time::Instant};
++
++pub const KEY_PROCS_REQ: &str = "nskpc:procs_req";
++pub const KEY_PROCS_RESP: &str = "nskpc:procs";
++pub const KEY_KILL_PREFIX: &str = "nskpc:kill:"; // nskpc:kill:<pid>:<имя>
++pub const KEY_KILL_RESP: &str = "nskpc:kill";
++
++static STATE: Mutex<Option<(System, Instant)>> = Mutex::new(None);
++
++/// Завершение этих процессов роняет Windows или сеанс.
++const PROTECTED: &[&str] = &[
++    "system", "registry", "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe",
++    "services.exe", "lsass.exe", "svchost.exe", "dwm.exe", "fontdrvhost.exe",
++];
++
++fn protected(pid: u32, name: &str) -> bool {
++    let own = std::env::current_exe()
++        .ok()
++        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()));
++    let name = name.to_lowercase();
++    pid <= 4 || PROTECTED.contains(&name.as_str()) || own.as_deref() == Some(name.as_str())
++}
++
++pub fn collect_processes_json() -> String {
++    let mut lock = STATE.lock().unwrap_or_else(|e| e.into_inner());
++    let (sys, last) = lock.get_or_insert_with(|| {
++        let mut s = System::new();
++        s.refresh_processes();
++        std::thread::sleep(std::time::Duration::from_millis(300));
++        (s, Instant::now() - std::time::Duration::from_millis(300))
++    });
++    sys.refresh_processes();
++    let secs = last.elapsed().as_secs_f64().max(0.3);
++    *last = Instant::now();
++    let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
++
++    // (pid, имя, ЦП %, память МБ, ввод-вывод КБ/с, защищён)
++    let all: Vec<(u32, String, f32, u64, u64, bool)> = sys
++        .processes()
++        .iter()
++        .map(|(pid, p)| {
++            let io = p.disk_usage();
++            let pid = pid.as_u32();
++            (
++                pid,
++                p.name().to_owned(),
++                (p.cpu_usage() / cores * 10.0).round() / 10.0,
++                p.memory() / 1024 / 1024,
++                ((io.read_bytes + io.written_bytes) as f64 / secs / 1024.0) as u64,
++                protected(pid, p.name()),
++            )
++        })
++        .collect();
++
++    // По 15 самых тяжёлых по каждому показателю.
++    let mut keep = std::collections::BTreeSet::new();
++    let mut idx: Vec<usize> = (0..all.len()).collect();
++    idx.sort_by(|&a, &b| all[b].2.total_cmp(&all[a].2));
++    keep.extend(idx.iter().take(15).copied());
++    idx.sort_by(|&a, &b| all[b].3.cmp(&all[a].3));
++    keep.extend(idx.iter().take(15).copied());
++    idx.sort_by(|&a, &b| all[b].4.cmp(&all[a].4));
++    keep.extend(idx.iter().take(15).copied());
++
++    let list: Vec<_> = keep.iter().map(|&i| &all[i]).collect();
++    serde_json::json!(list).to_string()
++}
++
++/// Возвращает текст результата для мастера.
++pub fn kill(request: &str) -> String {
++    let Some((pid, name)) = request
++        .strip_prefix(KEY_KILL_PREFIX)
++        .and_then(|r| r.split_once(':'))
++        .and_then(|(p, n)| Some((p.parse::<u32>().ok()?, n)))
++    else {
++        return "Неверный запрос".to_owned();
++    };
++    if protected(pid, name) {
++        return format!("{name}: системный процесс, завершать нельзя");
++    }
++    let mut sys = System::new();
++    sys.refresh_processes();
++    match sys.process(Pid::from_u32(pid)) {
++        // Имя сверяется, потому что PID мог достаться другому процессу.
++        Some(p) if p.name() == name => {
++            let ok = p.kill();
++            hbb_common::log::info!("nskpc: kill {name} ({pid}) by remote operator: {ok}");
++            if ok {
++                format!("{name} завершён")
++            } else {
++                format!("{name}: не удалось завершить (нет прав)")
++            }
++        }
++        _ => format!("{name} уже не запущен"),
++    }
++}
+diff --git a/src/nskpc_sysinfo.rs b/src/nskpc_sysinfo.rs
+index 88b09d3f9..61443cd7b 100644
+--- a/src/nskpc_sysinfo.rs
++++ b/src/nskpc_sysinfo.rs
+@@ -805,6 +805,40 @@ $json = $res | ConvertTo-Json -Depth 5 -Compress
+         })
+     }
+ 
++    fn read_crashes() -> (Vec<crate::nskpc_bsod::Crash>, String) {
++        let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_owned());
++        let dir = std::path::Path::new(&root).join("Minidump");
++        let entries = match std::fs::read_dir(&dir) {
++            Ok(e) => e,
++            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (vec![], String::new()),
++            Err(e) => return (vec![], format!("Нет доступа к папке дампов: {e}")),
++        };
++        let mut files: Vec<_> = entries
++            .filter_map(|e| e.ok())
++            .filter_map(|e| {
++                let m = e.metadata().ok()?;
++                let is_dmp = e.path().extension()?.eq_ignore_ascii_case("dmp");
++                (is_dmp && m.len() < 16 * 1024 * 1024).then(|| (m.modified().ok(), e.path()))
++            })
++            .collect();
++        files.sort_by(|a, b| b.0.cmp(&a.0));
++        let total = files.len().min(10);
++        let crashes: Vec<_> = files
++            .iter()
++            .take(10)
++            .filter_map(|(_, p)| {
++                let data = std::fs::read(p).ok()?;
++                crate::nskpc_bsod::parse(&p.file_name()?.to_string_lossy(), &data)
++            })
++            .collect();
++        let error = if crashes.len() < total {
++            format!("Не удалось разобрать дампов: {}", total - crashes.len())
++        } else {
++            String::new()
++        };
++        (crashes, error)
++    }
++
+     fn enrich_alerts(mut obj: Map<String, Value>) -> Value {
+         let mut alert_rank: u8 = 0; // 0=ok, 1=warning, 2=critical
+         let mut issues: Vec<String> = Vec::new();
+@@ -906,6 +940,30 @@ $json = $res | ConvertTo-Json -Depth 5 -Compress
+             }
+         }
+ 
++        // Синие экраны: 10 последних малых дампов.
++        let (crashes, bsod_error) = read_crashes();
++        let month_ago = unix_now_secs().saturating_sub(30 * 24 * 3600);
++        let recent = crashes.iter().filter(|c| c.time >= month_ago).count();
++        if recent > 0 {
++            alert_rank = alert_rank.max(1);
++            issues.push(format!("Синие экраны за 30 дней: {recent}"));
++        }
++        let list: Vec<Value> = crashes
++            .iter()
++            .map(|c| {
++                let (name, meaning, advice) = crate::nskpc_bsod::describe(c.code);
++                json!({
++                    "file": c.file, "time": c.time,
++                    "code": format!("0x{:08X}", c.code), "name": name,
++                    "meaning": meaning, "advice": advice,
++                    "params": c.params.iter().map(|p| format!("0x{p:X}")).collect::<Vec<_>>(),
++                    "suspect": c.suspect, "by_address": c.by_address, "stack": c.stack,
++                })
++            })
++            .collect();
++        obj.insert("bsod".to_owned(), json!(list));
++        obj.insert("bsod_error".to_owned(), json!(bsod_error));
++
+         let level = match alert_rank {
+             2 => "critical",
+             1 => "warning",
+diff --git a/src/server/connection.rs b/src/server/connection.rs
+index b44fc80bc..fd89c761d 100644
+--- a/src/server/connection.rs
++++ b/src/server/connection.rs
+@@ -4271,6 +4271,8 @@ impl Connection<'_> {
+                         if self.is_remote() {
+                             if let Some(tx) = self.inner.tx.clone() {
+                                 let kind = bn.impl_key;
++                                // Завершать процессы можно только с правом управления.
++                                let can_control = self.peer_keyboard_enabled();
+                                 hbb_common::tokio::spawn(async move {
+                                     let resp = match kind.as_str() {
+                                         crate::nskpc_sysinfo::KEY_SYSINFO_REQ => {
+@@ -4292,6 +4294,27 @@ impl Connection<'_> {
+                                                 payload,
+                                             ))
+                                         }
++                                        crate::nskpc_procs::KEY_PROCS_REQ => {
++                                            let payload = hbb_common::tokio::task::spawn_blocking(
++                                                crate::nskpc_procs::collect_processes_json,
++                                            )
++                                            .await
++                                            .unwrap_or_default();
++                                            Some((crate::nskpc_procs::KEY_PROCS_RESP, payload))
++                                        }
++                                        k if k.starts_with(crate::nskpc_procs::KEY_KILL_PREFIX) => {
++                                            let request = k.to_owned();
++                                            let payload = if can_control {
++                                                hbb_common::tokio::task::spawn_blocking(move || {
++                                                    crate::nskpc_procs::kill(&request)
++                                                })
++                                                .await
++                                                .unwrap_or_default()
++                                            } else {
++                                                "Нет права управления этим ПК".to_owned()
++                                            };
++                                            Some((crate::nskpc_procs::KEY_KILL_RESP, payload))
++                                        }
+                                         _ => None,
+                                     };
+                                     if let Some((resp_key, payload)) = resp {
