@@ -51,6 +51,7 @@ import 'package:flutter_hbb/generated_bridge.dart'
     if (dart.library.html) 'package:flutter_hbb/web/bridge.dart';
 import 'package:flutter_hbb/native/custom_cursor.dart'
     if (dart.library.html) 'package:flutter_hbb/web/custom_cursor.dart';
+import '../desktop/nskpc_ui/nskpc_monitor.dart';
 
 typedef HandleMsgBox = Function(Map<String, dynamic> evt, String id);
 typedef ReconnectHandle = Function(OverlayDialogManager, SessionID, bool);
@@ -486,6 +487,10 @@ class FfiModel with ChangeNotifier {
           NskpcSysInfoStore.saveFromSession(peerId, payload);
         } else if (kind == 'nskpc:telemetry' && payload.isNotEmpty) {
           NskpcSysInfoStore.updateTelemetry(peerId, payload);
+        } else if (kind == 'nskpc:procs') {
+          NskpcMonitor.of(peerId)?.updateProcesses(payload);
+        } else if (kind == 'nskpc:kill') {
+          showToast(payload);
         }
       } else {
         debugPrint('Event is not handled in the fixed branch: $name');

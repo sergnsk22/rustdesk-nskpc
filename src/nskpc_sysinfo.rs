@@ -805,6 +805,40 @@ $json = $res | ConvertTo-Json -Depth 5 -Compress
         })
     }
 
+    fn read_crashes() -> (Vec<crate::nskpc_bsod::Crash>, String) {
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_owned());
+        let dir = std::path::Path::new(&root).join("Minidump");
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (vec![], String::new()),
+            Err(e) => return (vec![], format!("Нет доступа к папке дампов: {e}")),
+        };
+        let mut files: Vec<_> = entries
+            .filter_map(|e| e.ok())
+            .filter_map(|e| {
+                let m = e.metadata().ok()?;
+                let is_dmp = e.path().extension()?.eq_ignore_ascii_case("dmp");
+                (is_dmp && m.len() < 16 * 1024 * 1024).then(|| (m.modified().ok(), e.path()))
+            })
+            .collect();
+        files.sort_by(|a, b| b.0.cmp(&a.0));
+        let total = files.len().min(10);
+        let crashes: Vec<_> = files
+            .iter()
+            .take(10)
+            .filter_map(|(_, p)| {
+                let data = std::fs::read(p).ok()?;
+                crate::nskpc_bsod::parse(&p.file_name()?.to_string_lossy(), &data)
+            })
+            .collect();
+        let error = if crashes.len() < total {
+            format!("Не удалось разобрать дампов: {}", total - crashes.len())
+        } else {
+            String::new()
+        };
+        (crashes, error)
+    }
+
     fn enrich_alerts(mut obj: Map<String, Value>) -> Value {
         let mut alert_rank: u8 = 0; // 0=ok, 1=warning, 2=critical
         let mut issues: Vec<String> = Vec::new();
@@ -905,6 +939,30 @@ $json = $res | ConvertTo-Json -Depth 5 -Compress
                 }
             }
         }
+
+        // Синие экраны: 10 последних малых дампов.
+        let (crashes, bsod_error) = read_crashes();
+        let month_ago = unix_now_secs().saturating_sub(30 * 24 * 3600);
+        let recent = crashes.iter().filter(|c| c.time >= month_ago).count();
+        if recent > 0 {
+            alert_rank = alert_rank.max(1);
+            issues.push(format!("Синие экраны за 30 дней: {recent}"));
+        }
+        let list: Vec<Value> = crashes
+            .iter()
+            .map(|c| {
+                let (name, meaning, advice) = crate::nskpc_bsod::describe(c.code);
+                json!({
+                    "file": c.file, "time": c.time,
+                    "code": format!("0x{:08X}", c.code), "name": name,
+                    "meaning": meaning, "advice": advice,
+                    "params": c.params.iter().map(|p| format!("0x{p:X}")).collect::<Vec<_>>(),
+                    "suspect": c.suspect, "by_address": c.by_address, "stack": c.stack,
+                })
+            })
+            .collect();
+        obj.insert("bsod".to_owned(), json!(list));
+        obj.insert("bsod_error".to_owned(), json!(bsod_error));
 
         let level = match alert_rank {
             2 => "critical",

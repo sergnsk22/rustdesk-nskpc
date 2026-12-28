@@ -4271,6 +4271,8 @@ impl Connection<'_> {
                         if self.is_remote() {
                             if let Some(tx) = self.inner.tx.clone() {
                                 let kind = bn.impl_key;
+                                // Завершать процессы можно только с правом управления.
+                                let can_control = self.peer_keyboard_enabled();
                                 hbb_common::tokio::spawn(async move {
                                     let resp = match kind.as_str() {
                                         crate::nskpc_sysinfo::KEY_SYSINFO_REQ => {
@@ -4291,6 +4293,27 @@ impl Connection<'_> {
                                                 crate::nskpc_sysinfo::KEY_TELEMETRY_RESP,
                                                 payload,
                                             ))
+                                        }
+                                        crate::nskpc_procs::KEY_PROCS_REQ => {
+                                            let payload = hbb_common::tokio::task::spawn_blocking(
+                                                crate::nskpc_procs::collect_processes_json,
+                                            )
+                                            .await
+                                            .unwrap_or_default();
+                                            Some((crate::nskpc_procs::KEY_PROCS_RESP, payload))
+                                        }
+                                        k if k.starts_with(crate::nskpc_procs::KEY_KILL_PREFIX) => {
+                                            let request = k.to_owned();
+                                            let payload = if can_control {
+                                                hbb_common::tokio::task::spawn_blocking(move || {
+                                                    crate::nskpc_procs::kill(&request)
+                                                })
+                                                .await
+                                                .unwrap_or_default()
+                                            } else {
+                                                "Нет права управления этим ПК".to_owned()
+                                            };
+                                            Some((crate::nskpc_procs::KEY_KILL_RESP, payload))
                                         }
                                         _ => None,
                                     };

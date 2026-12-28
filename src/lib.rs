@@ -54,6 +54,10 @@ mod nskpc;
 pub(crate) mod nskpc_coord;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) mod nskpc_sysinfo;
+#[cfg(windows)]
+mod nskpc_bsod;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod nskpc_procs;
 mod lang;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod port_forward;

@@ -25,6 +25,7 @@ import './popup_menu.dart';
 import './kb_layout_type_chooser.dart';
 import '../nskpc_ui/nskpc_theme.dart';
 import '../nskpc_ui/nskpc_sysinfo.dart';
+import '../nskpc_ui/nskpc_monitor.dart';
 import '../nskpc_ui/nskpc_ui_controller.dart';
 import 'package:flutter_hbb/utils/scale.dart';
 import 'package:flutter_hbb/common/widgets/custom_scale_base.dart';
@@ -3920,43 +3921,6 @@ class _NskpcTelemetryPill extends StatefulWidget {
 }
 
 class _NskpcTelemetryPillState extends State<_NskpcTelemetryPill> {
-  Timer? _timer;
-  Worker? _piWorker;
-
-  @override
-  void initState() {
-    super.initState();
-    _syncPolling();
-    _piWorker = ever<bool>(widget.ffi.ffiModel.pi.isSet, (_) {
-      _syncPolling();
-    });
-  }
-
-  void _syncPolling() {
-    final pi = widget.ffi.ffiModel.pi;
-    if (pi.isSet.value && pi.supportsNskpcTelemetry) {
-      if (_timer == null) {
-        NskpcSysInfoStore.requestTelemetry(widget.ffi.sessionId);
-        _timer = Timer.periodic(const Duration(seconds: 2), (_) {
-          if (!mounted) return;
-          if (!widget.ffi.ffiModel.pi.supportsNskpcTelemetry) return;
-          NskpcSysInfoStore.requestTelemetry(widget.ffi.sessionId);
-        });
-      }
-    } else {
-      _timer?.cancel();
-      _timer = null;
-    }
-  }
-
-  @override
-  void dispose() {
-    _piWorker?.dispose();
-    _timer?.cancel();
-    NskpcSysInfoStore.clearTelemetry(widget.id);
-    super.dispose();
-  }
-
   Color _meterColor(int pct) {
     if (pct >= 90) return NskpcColors.statusError;
     if (pct >= 75) return NskpcColors.statusConnecting;
@@ -4029,19 +3993,13 @@ class _NskpcTelemetryPillState extends State<_NskpcTelemetryPill> {
           ? ' (${(sample.ramUsedMb / 1024).toStringAsFixed(1)} / ${(sample.ramTotalMb / 1024).toStringAsFixed(1)} ГБ)'
           : '';
       final tip =
-          'ЦП: $cpu% · ОЗУ: $ram%$ramDetail · Диск: $hdd%\nНажмите, чтобы открыть «О системе»';
+          'ЦП: $cpu% · ОЗУ: $ram%$ramDetail · Диск: $hdd%\nНажмите, чтобы открыть графики';
 
       return Tooltip(
         message: tip,
         child: InkWell(
           borderRadius: BorderRadius.circular(_ToolbarTheme.iconRadius),
-          onTap: () => NskpcSysInfoStore.showDialogForPeer(
-            context,
-            peerId: widget.id,
-            title: pi.hostname,
-            activeSessionId: widget.ffi.sessionId,
-            canRefresh: pi.supportsNskpcDiag,
-          ),
+          onTap: () => NskpcMonitor.of(widget.id)?.open.toggle(),
           child: Container(
             margin: EdgeInsets.symmetric(
               horizontal: _ToolbarTheme.buttonHMargin + 1,

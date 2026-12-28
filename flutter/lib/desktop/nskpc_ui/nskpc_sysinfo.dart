@@ -527,6 +527,68 @@ class NskpcSysInfoStore {
     }
   }
 
+  static Widget _buildBsodSection(
+      NskpcSysInfoSnapshot snap, Color accent, bool isDark) {
+    Map<String, dynamic> j;
+    try {
+      j = Map<String, dynamic>.from(json.decode(snap.rawJson) as Map);
+    } catch (_) {
+      return const SizedBox.shrink();
+    }
+    // Старая версия на удалённом ПК не присылает это поле.
+    if (j['bsod'] is! List) return const SizedBox.shrink();
+    final list = (j['bsod'] as List).whereType<Map>().toList();
+    final error = (j['bsod_error'] ?? '').toString();
+
+    String date(dynamic t) {
+      final d = DateTime.fromMillisecondsSinceEpoch(
+          ((t as num?)?.toInt() ?? 0) * 1000);
+      String two(int v) => v.toString().padLeft(2, '0');
+      return '${two(d.day)}.${two(d.month)}.${d.year} ${two(d.hour)}:${two(d.minute)}';
+    }
+
+    String suspect(Map c) {
+      final s = (c['suspect'] ?? '').toString();
+      if (s.isEmpty) return 'по дампу не определить';
+      return c['by_address'] == true
+          ? '$s (адрес сбоя внутри него)'
+          : '$s (только след в стеке, не доказательство)';
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: _buildSectionCard(
+        title: 'Синие экраны',
+        icon: Icons.report_problem_outlined,
+        accent: accent,
+        isDark: isDark,
+        children: [
+          if (error.isNotEmpty) _kvRow('Внимание', error, isDark),
+          if (list.isEmpty && error.isEmpty)
+            _kvRow('Дампы', 'Не найдены', isDark),
+          for (final c in list)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+              title: Text('${date(c['time'])}: ${c['meaning']}',
+                  style: const TextStyle(fontSize: 13)),
+              subtitle: Text('${c['code']} ${c['name']}',
+                  style: const TextStyle(fontSize: 11.5)),
+              children: [
+                _kvRow('Вероятный виновник', suspect(c), isDark),
+                _kvRow('Что проверить', '${c['advice']}', isDark),
+                _kvRow('Модули в стеке',
+                    (c['stack'] as List? ?? []).join(', '), isDark),
+                _kvRow('Параметры',
+                    (c['params'] as List? ?? []).join(', '), isDark),
+                _kvRow('Файл', '${c['file']}', isDark),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
   static Future<void> showDialogForPeer(
     BuildContext context, {
     required String peerId,
@@ -678,6 +740,7 @@ class NskpcSysInfoStore {
                                 _kvRow('Видеокарта', snap.gpus.join('\n'), isDark),
                             ],
                           ),
+                          _buildBsodSection(snap, accent, isDark),
                           if (snap.volumes.isNotEmpty) ...[
                             const SizedBox(height: 12),
                             _buildSectionCard(
