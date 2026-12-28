@@ -918,6 +918,8 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
         onTap: () {
           shell.idController.id = peer.id;
         },
+        onSecondaryTapDown: (d) =>
+            _showQuickPeerContextMenu(context, peer, d.globalPosition),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
           child: Row(

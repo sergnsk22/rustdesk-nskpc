@@ -1,0 +1,13 @@
+diff --git a/flutter/lib/desktop/nskpc_ui/nskpc_blue_layout.dart b/flutter/lib/desktop/nskpc_ui/nskpc_blue_layout.dart
+index 80e97cb04..1b111a5d6 100644
+--- a/flutter/lib/desktop/nskpc_ui/nskpc_blue_layout.dart
++++ b/flutter/lib/desktop/nskpc_ui/nskpc_blue_layout.dart
+@@ -918,6 +918,8 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
+         onTap: () {
+           shell.idController.id = peer.id;
+         },
++        onSecondaryTapDown: (d) =>
++            _showQuickPeerContextMenu(context, peer, d.globalPosition),
+         child: Padding(
+           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+           child: Row(
