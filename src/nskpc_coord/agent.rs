@@ -434,6 +434,14 @@ fn caller() -> Option<&'static Caller> {
         .as_ref()
 }
 
+/// Запускает caller-агент заранее: подключение к координатору, поиск UPnP и проба проходят
+/// до первого подключения, и у сервера уже есть результат нашей стороны.
+pub fn warm_up() {
+    if caller().is_some() {
+        log::info!("nskpc-coord: caller agent warmed up");
+    }
+}
+
 struct PendingGuard(&'static Caller, String);
 
 impl Drop for PendingGuard {

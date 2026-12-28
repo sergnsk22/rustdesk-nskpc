@@ -4,7 +4,7 @@ mod handshake;
 mod protocol;
 mod upnp;
 
-pub use agent::start_callee_agent;
+pub use agent::{start_callee_agent, warm_up};
 
 use hbb_common::{
     log,
