@@ -58,6 +58,7 @@ pub(crate) mod nskpc_sysinfo;
 mod nskpc_bsod;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod nskpc_procs;
+mod nskpc_rdp;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod nskpc_net;
 mod lang;

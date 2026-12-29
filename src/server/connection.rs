@@ -2129,6 +2129,13 @@ impl Connection<'_> {
         {
             platform_additions.insert("nskpc_diag".into(), json!(true));
             platform_additions.insert("nskpc_telemetry".into(), json!(true));
+            #[cfg(target_os = "windows")]
+            if let Some((enabled, port)) = crate::nskpc_rdp::local_rdp_status() {
+                platform_additions.insert(
+                    "nskpc_rdp".into(),
+                    json!({ "enabled": enabled, "port": port }),
+                );
+            }
             if !platform_additions.is_empty() {
                 pi.platform_additions =
                     serde_json::to_string(&platform_additions).unwrap_or("".into());

@@ -779,6 +779,7 @@ fn core_main_invoke_new_connection(mut args: std::env::Args) -> Option<Vec<Strin
     let mut authority = None;
     let mut id = None;
     let mut param_array = vec![];
+    let mut rdp_port: Option<String> = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--connect" | "--play" | "--file-transfer" | "--view-camera" | "--port-forward"
@@ -790,6 +791,9 @@ fn core_main_invoke_new_connection(mut args: std::env::Args) -> Option<Vec<Strin
                 if let Some(password) = args.next() {
                     param_array.push(format!("password={password}"));
                 }
+            }
+            "--rdp-port" => {
+                rdp_port = args.next();
             }
             "--relay" => {
                 param_array.push(format!("relay=true"));
@@ -804,6 +808,15 @@ fn core_main_invoke_new_connection(mut args: std::env::Args) -> Option<Vec<Strin
                 }
             }
             _ => {}
+        }
+    }
+    // The desktop shortcut passes the RDP port of the peer: remember it in the peer options,
+    // where the RDP window reads it from.
+    if authority.as_deref() == Some("rdp") {
+        if let (Some(id), Some(port)) = (id.as_ref(), rdp_port.as_ref()) {
+            if port.parse::<u16>().map(|p| p > 0).unwrap_or(false) {
+                crate::ui_interface::set_peer_option(id.clone(), "rdp_port".to_owned(), port.clone());
+            }
         }
     }
     let mut uni_links = Default::default();

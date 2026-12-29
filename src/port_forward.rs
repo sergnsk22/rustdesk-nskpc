@@ -16,7 +16,39 @@ use hbb_common::{
 };
 use base::message_proto::*;
 
-fn run_rdp(port: u16, name: &str) {
+fn run_rdp(
+    port: u16,
+    name: &str,
+    peer_id: &str,
+    ip: std::net::Ipv4Addr,
+    clients: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    done: &mpsc::UnboundedSender<()>,
+) {
+    let (user, password) = crate::nskpc_rdp::take_credentials(peer_id);
+    let done_ok = done.clone();
+    let res = crate::nskpc_rdp::launch(
+        ip,
+        port,
+        &user,
+        &password,
+        name,
+        clients.clone(),
+        Box::new(move || {
+            let _ = done_ok.send(());
+        }),
+    );
+    if let Err(err) = res {
+        log::warn!("Failed to launch the RDP client: {}", err);
+        if clients.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+            let _ = done.send(());
+        }
+    }
+}
+
+// The previous implementation passed the password to `cmdkey` on its command line, where other
+// processes can read it. Kept only for reference; it is no longer called.
+#[allow(dead_code)]
+fn run_rdp_legacy(port: u16, name: &str) {
     std::process::Command::new("cmdkey")
         .arg("/delete:localhost")
         .output()
@@ -81,12 +113,31 @@ pub async fn listen(
     remote_host: String,
     remote_port: i32,
 ) -> ResultType<()> {
-    let listener = tcp::new_listener(format!("127.0.0.1:{}", port), true).await?;
+    let want_rdp = port == 0;
+    let rdp_lease = if want_rdp {
+        let lease = crate::nskpc_rdp::Lease::reserve();
+        if lease.is_none() {
+            log::warn!("no free loopback address for RDP, falling back to 127.0.0.1");
+        }
+        lease
+    } else {
+        None
+    };
+    let rdp_ip = rdp_lease
+        .as_ref()
+        .map(|l| l.ip())
+        .unwrap_or(std::net::Ipv4Addr::LOCALHOST);
+    let rdp_clients = rdp_lease
+        .as_ref()
+        .map(|l| l.clients())
+        .unwrap_or_else(|| std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)));
+    let (rdp_done_tx, mut rdp_done_rx) = mpsc::unbounded_channel::<()>();
+    let listener = tcp::new_listener(format!("{}:{}", rdp_ip, port), true).await?;
     let addr = listener.local_addr()?;
     log::info!("listening on port {:?}", addr);
     let is_rdp = port == 0;
     if is_rdp {
-        run_rdp(addr.port(), &rdp_display_name(&lc, &id));
+        run_rdp(addr.port(), &rdp_display_name(&lc, &id), &id, rdp_ip, rdp_clients.clone(), &rdp_done_tx);
     }
     let mut ui_receiver = ui_receiver;
     // One tunnel per mapping; the listener drops it on its way out, and that
@@ -94,6 +145,9 @@ pub async fn listen(
     let tunnel = Tunnel::new();
     loop {
         tokio::select! {
+            _ = rdp_done_rx.recv() => {
+                break;
+            }
             Ok((forward, addr)) = listener.accept() => {
                 log::info!("new connection from {:?}", addr);
                 // A multiplexed window takes the connection on the mapping's
@@ -147,7 +201,7 @@ pub async fn listen(
                     }
                     Some(Data::NewRDP) => {
                         println!("receive run_rdp from ui_receiver");
-                        run_rdp(addr.port(), &rdp_display_name(&lc, &id));
+                        run_rdp(addr.port(), &rdp_display_name(&lc, &id), &id, rdp_ip, rdp_clients.clone(), &rdp_done_tx);
                     }
                     _ => {}
                 }

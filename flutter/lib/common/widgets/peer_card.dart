@@ -18,6 +18,7 @@ import '../../desktop/widgets/popup_menu.dart';
 import 'dart:math' as math;
 import '../../desktop/nskpc_ui/nskpc_device_covers.dart';
 import '../../desktop/nskpc_ui/nskpc_sysinfo.dart';
+import '../../desktop/nskpc_ui/nskpc_rdp.dart';
 import '../../desktop/nskpc_ui/nskpc_theme.dart';
 
 typedef PopupMenuEntryBuilder = Future<List<mod_menu.PopupMenuEntry<String>>>
@@ -742,7 +743,9 @@ abstract class BasePeerCard extends StatelessWidget {
     if (isWindows &&
         peer.platform == kPeerPlatformWindows &&
         !isTcpTunnelingMenuHidden()) {
-      menuItems.add(_rdpAction(context, peer.id));
+      if (NskpcRdp.isEnabled(peer.id)) {
+        menuItems.add(_nskpcRdpMenu(context));
+      }
     }
     menuItems.add(MenuEntryDivider<String>());
     menuItems.add(_requestApprovalAction(context));
@@ -927,6 +930,41 @@ abstract class BasePeerCard extends StatelessWidget {
       },
       padding: menuPadding,
       dismissOnClicked: true,
+    );
+  }
+
+  @protected
+  MenuEntryBase<String> _nskpcRdpMenu(BuildContext context) {
+    return MenuEntrySubMenu<String>(
+      text: 'РЈРґР°Р»РµРЅРЅС‹Р№ СЂР°Р±РѕС‡РёР№ СЃС‚РѕР»',
+      dismissParentOnCanceled: true,
+      arrowScale: 1.0,
+      padding: menuPadding,
+      entries: [
+        MenuEntryButton<String>(
+          childBuilder: (TextStyle? style) =>
+              Text('РџРѕРґРєР»СЋС‡РёС‚СЊСЃСЏ', style: style),
+          proc: () => NskpcRdp.connect(peer,
+              () => connectInPeerTab(context, peer, tab, isRDP: true)),
+          padding: menuPadding,
+          dismissOnClicked: true,
+        ),
+        MenuEntryButton<String>(
+          childBuilder: (TextStyle? style) => Text(
+              'РЎРѕР·РґР°С‚СЊ СЏСЂР»С‹Рє РґР»СЏ РїРѕРґРєР»СЋС‡РµРЅРёСЏ РЅР° СЂР°Р±РѕС‡РёР№ СЃС‚РѕР»',
+              style: style),
+          proc: () => NskpcRdp.showShortcutDialog(peer),
+          padding: menuPadding,
+          dismissOnClicked: true,
+        ),
+        MenuEntryButton<String>(
+          childBuilder: (TextStyle? style) =>
+              Text('РР·РјРµРЅРёС‚СЊ СѓС‡РµС‚РЅС‹Рµ РґР°РЅРЅС‹Рµ RDP', style: style),
+          proc: () => NskpcRdp.showCredentialsDialog(peer),
+          padding: menuPadding,
+          dismissOnClicked: true,
+        ),
+      ],
     );
   }
 

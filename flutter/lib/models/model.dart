@@ -43,6 +43,7 @@ import '../utils/image.dart' as img;
 import '../common/widgets/dialog.dart';
 import 'input_model.dart';
 import 'platform_model.dart';
+import '../desktop/nskpc_ui/nskpc_rdp.dart';
 import '../desktop/nskpc_ui/nskpc_splash.dart';
 import '../desktop/nskpc_ui/nskpc_sysinfo.dart';
 import 'package:flutter_hbb/utils/scale.dart';
@@ -1536,6 +1537,9 @@ class FfiModel with ChangeNotifier {
       }
     }
 
+    if (connType == ConnType.defaultConn) {
+      NskpcRdp.saveStatus(peerId, _pi.platformAdditions['nskpc_rdp']);
+    }
     _pi.isSet.value = true;
     if (!isCache &&
         connType == ConnType.defaultConn &&

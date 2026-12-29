@@ -1764,6 +1764,39 @@ pub fn session_remove_port_forward(session_id: SessionID, local_port: i32) {
     }
 }
 
+pub fn main_nskpc_rdp_has_cred(id: String) -> SyncReturn<bool> {
+    SyncReturn(crate::nskpc_rdp::saved_user(&id).is_some())
+}
+
+pub fn main_nskpc_rdp_saved_user(id: String) -> SyncReturn<String> {
+    SyncReturn(crate::nskpc_rdp::saved_user(&id).unwrap_or_default())
+}
+
+/// Returns an empty string on success, otherwise the error text.
+pub fn main_nskpc_rdp_save_cred(id: String, user: String, password: String) -> SyncReturn<String> {
+    SyncReturn(match crate::nskpc_rdp::save_cred(&id, &user, &password) {
+        Ok(()) => String::new(),
+        Err(e) => e,
+    })
+}
+
+pub fn main_nskpc_rdp_forget_cred(id: String) {
+    crate::nskpc_rdp::forget_cred(&id);
+}
+
+pub fn main_nskpc_rdp_set_once(id: String, user: String, password: String) {
+    crate::nskpc_rdp::set_once(&id, user, password);
+}
+
+/// Returns an empty string on success, otherwise the error text.
+pub fn main_nskpc_rdp_create_shortcut(id: String, name: String, port: i32) -> SyncReturn<String> {
+    let port = u16::try_from(port).unwrap_or(0);
+    SyncReturn(match crate::nskpc_rdp::create_shortcut(&name, &id, port) {
+        Ok(()) => String::new(),
+        Err(e) => e,
+    })
+}
+
 pub fn session_new_rdp(session_id: SessionID) {
     if let Some(session) = sessions::get_session_by_session_id(&session_id) {
         session.new_rdp();
