@@ -24,6 +24,7 @@ import 'nskpc_device_covers.dart';
 import 'nskpc_sysinfo.dart';
 import 'nskpc_graphics.dart';
 import 'nskpc_home_shell.dart';
+import 'nskpc_rdp.dart';
 import 'nskpc_theme.dart';
 
 enum _BlueNavSection {
@@ -915,6 +916,8 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
       final sysSnap = NskpcSysInfoStore.getCached(peer.id);
       return InkWell(
         onDoubleTap: () => connectInPeerTab(context, peer, PeerTabIndex.recent),
+        onSecondaryTapDown: (d) =>
+            _showQuickPeerContextMenu(context, peer, d.globalPosition),
         onTap: () {
           shell.idController.id = peer.id;
         },
@@ -1122,6 +1125,39 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
               isTcpTunneling: true),
           padding: kDesktopMenuPadding,
           dismissOnClicked: true,
+        ),
+      if (isWindows &&
+          peer.platform == kPeerPlatformWindows &&
+          !isTcpTunnelingMenuHidden() &&
+          NskpcRdp.isEnabled(peer.id))
+        MenuEntrySubMenu<String>(
+          text: 'Удаленный рабочий стол',
+          dismissParentOnCanceled: true,
+          arrowScale: 1.0,
+          padding: kDesktopMenuPadding,
+          entries: [
+            MenuEntryButton<String>(
+              childBuilder: (style) => Text('Подключиться', style: style),
+              proc: () => NskpcRdp.connect(
+                  peer,
+                  () => connectInPeerTab(context, peer, PeerTabIndex.recent,
+                      isRDP: true)),
+              padding: kDesktopMenuPadding,
+              dismissOnClicked: true,
+            ),
+            MenuEntryButton<String>(
+              childBuilder: (style) => Text('Создать ярлык для подключения на рабочий стол', style: style),
+              proc: () => NskpcRdp.showShortcutDialog(peer),
+              padding: kDesktopMenuPadding,
+              dismissOnClicked: true,
+            ),
+            MenuEntryButton<String>(
+              childBuilder: (style) => Text('Изменить учетные данные RDP', style: style),
+              proc: () => NskpcRdp.showCredentialsDialog(peer),
+              padding: kDesktopMenuPadding,
+              dismissOnClicked: true,
+            ),
+          ],
         ),
       MenuEntrySwitch<String>(
         switchType: SwitchType.scheckbox,
