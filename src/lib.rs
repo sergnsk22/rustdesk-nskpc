@@ -58,6 +58,8 @@ pub(crate) mod nskpc_sysinfo;
 mod nskpc_bsod;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod nskpc_procs;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod nskpc_net;
 mod lang;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod port_forward;

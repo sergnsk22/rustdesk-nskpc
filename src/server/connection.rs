@@ -4302,6 +4302,14 @@ impl Connection<'_> {
                                             .unwrap_or_default();
                                             Some((crate::nskpc_procs::KEY_PROCS_RESP, payload))
                                         }
+                                        crate::nskpc_net::KEY_NET_REQ => {
+                                            let payload = hbb_common::tokio::task::spawn_blocking(
+                                                crate::nskpc_net::collect_net_json,
+                                            )
+                                            .await
+                                            .unwrap_or_default();
+                                            Some((crate::nskpc_net::KEY_NET_RESP, payload))
+                                        }
                                         k if k.starts_with(crate::nskpc_procs::KEY_KILL_PREFIX) => {
                                             let request = k.to_owned();
                                             let payload = if can_control {

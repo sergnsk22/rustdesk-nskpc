@@ -489,6 +489,8 @@ class FfiModel with ChangeNotifier {
           NskpcSysInfoStore.updateTelemetry(peerId, payload);
         } else if (kind == 'nskpc:procs') {
           NskpcMonitor.of(peerId)?.updateProcesses(payload);
+        } else if (kind == 'nskpc:net') {
+          NskpcMonitor.of(peerId)?.updateNet(payload);
         } else if (kind == 'nskpc:kill') {
           showToast(payload);
         }
