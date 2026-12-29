@@ -480,7 +480,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         });
       } else if (bind.mainIsInstalledLowerVersion()) {
         return buildInstallCard(
-            "Status", "Your installation is lower version.", "Click to upgrade",
+            "", "Your installation is lower version.", "Update",
             () async {
           await rustDeskWinManager.closeAllSubWindows();
           bind.mainUpdateMe();
@@ -595,7 +595,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   Widget buildInstallCard(String title, String content, String btnText,
       GestureTapCallback onPressed,
-      {double marginTop = 20.0,
+      {double marginTop = 8.0,
       String? help,
       String? link,
       bool? closeButton,
@@ -634,7 +634,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   Color.fromARGB(255, 98, 88, 196),
                 ],
               )),
-              padding: EdgeInsets.all(20),
+              padding: EdgeInsets.all(12),
               child: Column(
                   mainAxisAlignment: MainAxisAlignment.start,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -659,7 +659,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                 color: Colors.white,
                                 fontWeight: FontWeight.normal,
                                 fontSize: 13),
-                          ).marginOnly(bottom: 20)
+                          ).marginOnly(bottom: 10)
                       ] +
                       (btnText.isNotEmpty
                           ? <Widget>[
@@ -668,12 +668,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                   children: [
                                     FixedWidthButton(
                                       width: 150,
-                                      padding: 8,
+                                      padding: 6,
                                       isOutline: true,
                                       text: translate(btnText),
                                       textColor: Colors.white,
                                       borderColor: Colors.white,
-                                      textSize: 20,
+                                      textSize: 14,
                                       radius: 10,
                                       onTap: onPressed,
                                     )
