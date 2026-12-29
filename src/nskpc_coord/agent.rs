@@ -104,7 +104,11 @@ async fn open_listener() -> ResultType<Opened> {
     let (mut mapping, mut map_error) = (None, None);
     if manual.is_none() {
         // Без IGD остаётся голый слушатель: сработает на машине с белым IP.
-        match upnp::discover().await {
+        // Ждать шлюз дольше нельзя: сервер ждёт listen_ready всего 1,5 с.
+        let found = timeout(Duration::from_millis(1200), upnp::discover())
+            .await
+            .unwrap_or_else(|_| Err(anyhow!("no answer in time")));
+        match found {
             Ok(gateway) => match Mapping::add(gateway, port).await {
                 Ok(m) => mapping = Some(m),
                 Err(e) => map_error = Some(e.to_string()),
@@ -120,11 +124,33 @@ async fn open_listener() -> ResultType<Opened> {
     })
 }
 
-fn send_ready(out: &Outbound, req_id: &str, port: u16, error: Option<String>) {
+/// Свой адрес на интерфейсе маршрута по умолчанию.
+fn lan_addrs(wanted: bool) -> Vec<String> {
+    wanted
+        .then(upnp::default_lan_ip)
+        .flatten()
+        .map(|ip| ip.to_string())
+        .into_iter()
+        .collect()
+}
+
+/// Не больше четырёх частных IPv4 другой стороны.
+fn lan_targets(addrs: &[String], port: u16) -> Vec<SocketAddr> {
+    addrs
+        .iter()
+        .filter_map(|a| a.parse::<std::net::Ipv4Addr>().ok())
+        .filter(|ip| ip.is_private())
+        .take(4)
+        .map(|ip| SocketAddr::from((ip, port)))
+        .collect()
+}
+
+fn send_ready(out: &Outbound, req_id: &str, port: u16, error: Option<String>, lan: Vec<String>) {
     let ready = ListenReady {
         port,
         ok: error.is_none(),
         error: error.unwrap_or_default(),
+        lan_addrs: lan,
     };
     out.send(Envelope::new(TYPE_LISTEN_READY, req_id, &ready))
         .ok();
@@ -178,15 +204,19 @@ async fn callee_listen(
     let opened = match open_listener().await {
         Ok(opened) => opened,
         Err(e) => {
-            send_ready(&out, &req_id, 0, Some(e.to_string()));
+            send_ready(&out, &req_id, 0, Some(e.to_string()), Vec::new());
             return Err(e);
         }
     };
-    if let Some(e) = opened.map_error {
-        send_ready(&out, &req_id, 0, Some(e.clone()));
-        bail!(e);
+    let lan = lan_addrs(request.lan);
+    match &opened.map_error {
+        // Проброс не удался, но по LAN слушатель всё равно доступен.
+        Some(e) if lan.is_empty() => {
+            send_ready(&out, &req_id, 0, Some(e.clone()), lan);
+            bail!(e.clone());
+        }
+        error => send_ready(&out, &req_id, opened.port, error.clone(), lan),
     }
-    send_ready(&out, &req_id, opened.port, None);
     let limit = session_limit(request.timeout_ms);
     let accepted = handshake::accept(&opened.listener, OP_SESSION, &token, limit).await;
     drop(opened.listener);
@@ -209,7 +239,9 @@ async fn callee_dial(server: ServerPtr, request: ConnectDirect) -> ResultType<()
     let token = handshake::parse_token(&request.session_token)?;
     let peer = SocketAddr::new(request.ip.parse::<IpAddr>()?, request.port);
     let limit = session_limit(request.timeout_ms);
-    let stream = handshake::dial(peer, OP_SESSION, &token, limit).await?;
+    let lan = lan_targets(&request.lan_addrs, request.port);
+    let stream = handshake::dial_any(peer, &lan, &token, limit).await?;
+    let peer = stream.peer_addr()?;
     serve(server, stream, peer).await
 }
 
@@ -497,15 +529,18 @@ async fn caller_listen(
     let opened = match open_listener().await {
         Ok(opened) => opened,
         Err(e) => {
-            send_ready(out, req_id, 0, Some(e.to_string()));
+            send_ready(out, req_id, 0, Some(e.to_string()), Vec::new());
             return Err(e);
         }
     };
-    if let Some(e) = opened.map_error {
-        send_ready(out, req_id, 0, Some(e.clone()));
-        bail!(e);
+    let lan = lan_addrs(request.lan);
+    match &opened.map_error {
+        Some(e) if lan.is_empty() => {
+            send_ready(out, req_id, 0, Some(e.clone()), lan);
+            bail!(e.clone());
+        }
+        error => send_ready(out, req_id, opened.port, error.clone(), lan),
     }
-    send_ready(out, req_id, opened.port, None);
     let limit = session_limit(request.timeout_ms);
     let accept = handshake::accept(&opened.listener, OP_SESSION, &token, limit);
     tokio::pin!(accept);
@@ -576,7 +611,8 @@ pub async fn request_session(target_id: &str) -> ResultType<Direct> {
             let peer_pk = peer_key(&c.peer_pub_key)?;
             let addr = SocketAddr::new(c.ip.parse::<IpAddr>()?, c.port);
             let limit = session_limit(c.timeout_ms);
-            let stream = handshake::dial(addr, OP_SESSION, &token, limit).await?;
+            let lan = lan_targets(&c.lan_addrs, c.port);
+            let stream = handshake::dial_any(addr, &lan, &token, limit).await?;
             return Ok(Direct {
                 stream,
                 peer_pk,

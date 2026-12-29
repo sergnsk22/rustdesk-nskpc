@@ -7,6 +7,8 @@ mod upnp;
 pub use agent::{start_callee_agent, warm_up};
 
 use hbb_common::{
+    bail,
+    config::LocalConfig,
     log,
     tokio::{
         self,
@@ -35,7 +37,17 @@ pub async fn try_connect_hybrid(peer: &str) -> ResultType<(Stream, Vec<u8>)> {
     tcp.set_nodelay(true).ok();
     let local = tcp.local_addr()?;
     let mut conn = Stream::from(tcp, local);
+    // Ключ запоминается при первом подключении: подменённый координатором не пройдёт.
+    let option = format!("nskpc-pk-{peer}");
+    let pinned = LocalConfig::get_option(&option);
+    let offered = crate::encode64(peer_pk);
+    if !pinned.is_empty() && pinned != offered {
+        bail!("peer key changed, direct path refused");
+    }
     crate::client::Client::secure_connection_with_pk(peer, &peer_pk, &mut conn).await?;
+    if pinned.is_empty() {
+        LocalConfig::set_option(option, offered);
+    }
     agent::pin_mapping(mapping);
     log::info!("nskpc-coord: direct connection to {peer} established");
     Ok((conn, peer_pk.to_vec()))

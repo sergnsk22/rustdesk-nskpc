@@ -79,6 +79,9 @@ pub struct PrepareListen {
     pub timeout_ms: u64,
     #[serde(default)]
     pub peer_pub_key: String,
+    /// Стороны за одним внешним IP: прислать свои LAN-адреса.
+    #[serde(default)]
+    pub lan: bool,
 }
 
 /// В Go поле `error` без omitempty, поэтому отправляется всегда.
@@ -87,6 +90,8 @@ pub struct ListenReady {
     pub port: u16,
     pub ok: bool,
     pub error: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lan_addrs: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -99,6 +104,8 @@ pub struct ConnectDirect {
     pub timeout_ms: u64,
     #[serde(default)]
     pub peer_pub_key: String,
+    #[serde(default)]
+    pub lan_addrs: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -135,6 +142,7 @@ mod tests {
             port: 5,
             ok: true,
             error: String::new(),
+            lan_addrs: Vec::new(),
         };
         assert_eq!(
             wire(TYPE_LISTEN_READY, "ab", &ready),

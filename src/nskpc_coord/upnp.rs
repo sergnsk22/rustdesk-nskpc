@@ -98,7 +98,7 @@ fn lan_ip_towards(gateway: Ipv4Addr) -> ResultType<Ipv4Addr> {
     }
 }
 
-fn default_lan_ip() -> Option<Ipv4Addr> {
+pub(super) fn default_lan_ip() -> Option<Ipv4Addr> {
     let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("1.1.1.1:53").ok()?;
     match socket.local_addr().ok()?.ip() {

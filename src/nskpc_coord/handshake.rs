@@ -3,6 +3,8 @@ use hbb_common::{
     anyhow::anyhow,
     bail,
     futures::stream::{FuturesUnordered, StreamExt},
+    log,
+    sodiumoxide::{crypto::auth, randombytes::randombytes},
     tokio::{
         self,
         io::{AsyncReadExt, AsyncWriteExt},
@@ -15,6 +17,9 @@ use std::net::SocketAddr;
 
 pub const OP_PROBE: u8 = 0x01;
 pub const OP_SESSION: u8 = 0x02;
+/// Сессия по LAN: вместо токена идут nonce и HMAC, токен в сеть не попадает.
+const OP_LAN: u8 = 0x03;
+const LAN_TIMEOUT: Duration = Duration::from_millis(1000);
 const ACK: [u8; 4] = *b"NKOK";
 const HEADER_LEN: usize = 37;
 const HEADER_TIMEOUT: Duration = Duration::from_millis(1500);
@@ -37,19 +42,41 @@ pub fn header(op: u8, token: &Token) -> [u8; HEADER_LEN] {
     h
 }
 
+/// `side` различает запрос и ответ, чтобы тег нельзя было просто отразить.
+fn lan_data(nonce: &[u8], side: u8) -> Vec<u8> {
+    let mut data = nonce.to_vec();
+    data.push(side);
+    data
+}
+
 async fn check(
     mut stream: TcpStream,
     addr: SocketAddr,
     expected: [u8; HEADER_LEN],
-) -> Option<(TcpStream, SocketAddr)> {
+) -> Option<(TcpStream, SocketAddr, Vec<u8>)> {
     let mut got = [0u8; HEADER_LEN];
     timeout(HEADER_TIMEOUT, stream.read_exact(&mut got))
         .await
         .ok()?
         .ok()?;
+    if expected[4] == OP_SESSION && got[..4] == expected[..4] && got[4] == OP_LAN {
+        let mut tag = [0u8; 32];
+        timeout(HEADER_TIMEOUT, stream.read_exact(&mut tag))
+            .await
+            .ok()?
+            .ok()?;
+        let key = auth::Key::from_slice(&expected[5..])?;
+        let tag = auth::Tag::from_slice(&tag)?;
+        if !auth::verify(&tag, &lan_data(&got[5..], b'c'), &key) {
+            return None;
+        }
+        let mut reply = ACK.to_vec();
+        reply.extend_from_slice(auth::authenticate(&lan_data(&got[5..], b's'), &key).as_ref());
+        return Some((stream, addr, reply));
+    }
     // Сравнение без раннего выхода, чтобы не подсказывать токен по времени.
     let diff = got.iter().zip(&expected).fold(0, |d, (a, b)| d | (a ^ b));
-    (diff == 0).then_some((stream, addr))
+    (diff == 0).then_some((stream, addr, ACK.to_vec()))
 }
 
 /// Ждёт первое соединение с верным заголовком и отвечает NKOK. Остальные молча закрываются,
@@ -78,10 +105,10 @@ pub async fn accept(
         }
     })
     .await;
-    let Ok((mut stream, addr)) = found else {
+    let Ok((mut stream, addr, reply)) = found else {
         bail!("no valid incoming connection in {limit:?}");
     };
-    timeout(HEADER_TIMEOUT, stream.write_all(&ACK)).await??;
+    timeout(HEADER_TIMEOUT, stream.write_all(&reply)).await??;
     Ok((stream, addr))
 }
 
@@ -102,6 +129,59 @@ pub async fn dial(
         Ok(stream)
     })
     .await?
+}
+
+async fn dial_lan(addr: SocketAddr, token: &Token) -> ResultType<TcpStream> {
+    timeout(LAN_TIMEOUT, async {
+        let key = auth::Key::from_slice(token).ok_or_else(|| anyhow!("bad key"))?;
+        let nonce = randombytes(32);
+        let mut hello = b"NSKP".to_vec();
+        hello.push(OP_LAN);
+        hello.extend_from_slice(&nonce);
+        hello.extend_from_slice(auth::authenticate(&lan_data(&nonce, b'c'), &key).as_ref());
+        let mut stream = TcpStream::connect(addr).await?;
+        stream.write_all(&hello).await?;
+        let mut reply = [0u8; 36];
+        stream.read_exact(&mut reply).await?;
+        let tag = auth::Tag::from_slice(&reply[4..]).ok_or_else(|| anyhow!("bad tag"))?;
+        if reply[..4] != ACK || !auth::verify(&tag, &lan_data(&nonce, b's'), &key) {
+            bail!("bad LAN reply from {addr}");
+        }
+        Ok(stream)
+    })
+    .await?
+}
+
+/// Звонит на все LAN-адреса и на внешний одновременно: побеждает первый ответивший.
+pub async fn dial_any(
+    wan: SocketAddr,
+    lan: &[SocketAddr],
+    token: &Token,
+    limit: Duration,
+) -> ResultType<TcpStream> {
+    let mut attempts = FuturesUnordered::new();
+    for addr in std::iter::once(wan).chain(lan.iter().copied()) {
+        let is_lan = addr != wan;
+        attempts.push(async move {
+            let result = if is_lan {
+                dial_lan(addr, token).await
+            } else {
+                dial(addr, OP_SESSION, token, limit).await
+            };
+            (addr, result)
+        });
+    }
+    let mut last = anyhow!("no addresses to dial");
+    while let Some((addr, result)) = attempts.next().await {
+        match result {
+            Ok(stream) => {
+                log::info!("nskpc-coord: connected via {addr}");
+                return Ok(stream);
+            }
+            Err(e) => last = anyhow!("{addr}: {e}"),
+        }
+    }
+    Err(last)
 }
 
 /// Вторая фаза пробы: после снятия проброса ждём 0x50 и отвечаем 0x51.
