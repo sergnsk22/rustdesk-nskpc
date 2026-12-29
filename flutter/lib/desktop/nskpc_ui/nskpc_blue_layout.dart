@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:ui' show FontFeature;
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
@@ -52,6 +54,8 @@ class NskpcBlueLayout extends StatefulWidget {
 class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
   _BlueNavSection _section = _BlueNavSection.home;
   Set<String> _favIds = {};
+  Timer? _onlineTimer;
+  int _onlineTick = 0;
 
   NskpcHomeShellState get shell => widget.shell;
 
@@ -59,6 +63,21 @@ class _NskpcBlueLayoutState extends State<NskpcBlueLayout> {
   void initState() {
     super.initState();
     _refreshQuickAccessData();
+    // Список недавних загружается асинхронно, поэтому статусы опрашиваем
+    // по таймеру: часто в первые секунды, затем раз в 6 секунд.
+    _onlineTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _onlineTick++;
+      if (_section != _BlueNavSection.home) return;
+      if (_onlineTick > 3 && _onlineTick % 6 != 0) return;
+      final ids = gFFI.recentPeersModel.peers.map((e) => e.id).toList();
+      if (ids.isNotEmpty) bind.queryOnlines(ids: ids);
+    });
+  }
+
+  @override
+  void dispose() {
+    _onlineTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _refreshQuickAccessData() async {
