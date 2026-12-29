@@ -936,14 +936,14 @@ abstract class BasePeerCard extends StatelessWidget {
   @protected
   MenuEntryBase<String> _nskpcRdpMenu(BuildContext context) {
     return MenuEntrySubMenu<String>(
-      text: 'РЈРґР°Р»РµРЅРЅС‹Р№ СЂР°Р±РѕС‡РёР№ СЃС‚РѕР»',
+      text: 'Удаленный рабочий стол',
       dismissParentOnCanceled: true,
       arrowScale: 1.0,
       padding: menuPadding,
       entries: [
         MenuEntryButton<String>(
           childBuilder: (TextStyle? style) =>
-              Text('РџРѕРґРєР»СЋС‡РёС‚СЊСЃСЏ', style: style),
+              Text('Подключиться', style: style),
           proc: () => NskpcRdp.connect(peer,
               () => connectInPeerTab(context, peer, tab, isRDP: true)),
           padding: menuPadding,
@@ -951,7 +951,7 @@ abstract class BasePeerCard extends StatelessWidget {
         ),
         MenuEntryButton<String>(
           childBuilder: (TextStyle? style) => Text(
-              'РЎРѕР·РґР°С‚СЊ СЏСЂР»С‹Рє РґР»СЏ РїРѕРґРєР»СЋС‡РµРЅРёСЏ РЅР° СЂР°Р±РѕС‡РёР№ СЃС‚РѕР»',
+              'Создать ярлык для подключения на рабочий стол',
               style: style),
           proc: () => NskpcRdp.showShortcutDialog(peer),
           padding: menuPadding,
@@ -959,7 +959,7 @@ abstract class BasePeerCard extends StatelessWidget {
         ),
         MenuEntryButton<String>(
           childBuilder: (TextStyle? style) =>
-              Text('РР·РјРµРЅРёС‚СЊ СѓС‡РµС‚РЅС‹Рµ РґР°РЅРЅС‹Рµ RDP', style: style),
+              Text('Изменить учетные данные RDP', style: style),
           proc: () => NskpcRdp.showCredentialsDialog(peer),
           padding: menuPadding,
           dismissOnClicked: true,
