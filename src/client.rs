@@ -1766,7 +1766,7 @@ impl Client {
 
     /// Fail-closed handshake for a direct nskpc-coord connection: the peer key comes from
     /// the coordinator, and there is no plaintext fallback on any path.
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[cfg(not(target_os = "ios"))]
     pub(crate) async fn secure_connection_with_pk(
         peer_id: &str,
         peer_sign_pk: &[u8; 32],
