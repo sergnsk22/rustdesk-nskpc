@@ -535,7 +535,7 @@ impl Client {
             (peer, "", key, token)
         };
         // nskpc-coord-client: the rest of the original body now lives in _start_hbbs.
-        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(not(target_os = "ios"))]
         if other_server.is_empty()
             && !interface.is_force_relay()
             && !interface.is_policy_relay()

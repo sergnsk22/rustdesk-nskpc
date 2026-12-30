@@ -1901,6 +1901,11 @@ pub fn cm_get_clients_length() -> usize {
 pub fn main_init(app_dir: String, custom_client_config: String) {
     initialize(&app_dir, &custom_client_config);
     crate::keyboard::shortcuts::reload_from_config();
+    // Desktop does this in core_main, which mobile does not use
+    #[cfg(target_os = "android")]
+    if crate::nskpc::coord_server().is_some() {
+        crate::nskpc_coord::warm_up();
+    }
 }
 
 pub fn main_device_id(id: String) {
