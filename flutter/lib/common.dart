@@ -2167,6 +2167,14 @@ Future<void> saveWindowPosition(WindowType type,
     }
   }
 
+  // Do not remember the size of the compact RDP window for tunnel windows
+  if (type == WindowType.PortForward &&
+      sz != null &&
+      sz!.width < 800 &&
+      sz!.height < 620) {
+    return;
+  }
+
   final pos = LastWindowPosition(sz?.width, sz?.height, position?.dx,
       position?.dy, isMaximized, isFullscreen);
 

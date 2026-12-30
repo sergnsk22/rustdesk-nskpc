@@ -95,6 +95,7 @@ class _PortForwardPageState extends State<PortForwardPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    if (widget.isRDP) return buildCompactRdp(context);
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: FutureBuilder(future: () async {
@@ -127,6 +128,42 @@ class _PortForwardPageState extends State<PortForwardPage>
         }
         return const Offstage();
       }),
+    );
+  }
+
+  Widget buildCompactRdp(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.lock_outline,
+                  size: 40, color: Color(0xFF007F00)),
+              const SizedBox(height: 12),
+              const Text(
+                'Шифрованное соединение для удаленного рабочего стола',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Не закрывайте это окно, пока используется туннель. '
+                'Оно закроется само после выхода из RDP.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton(
+                onPressed: () => bind.sessionNewRdp(sessionId: _ffi.sessionId),
+                child: const Text('Открыть RDP снова'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

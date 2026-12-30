@@ -146,6 +146,8 @@ pub async fn listen(
     loop {
         tokio::select! {
             _ = rdp_done_rx.recv() => {
+                // mstsc is closed: ask the UI to close this tunnel tab
+                interface.msgbox("nskpc-rdp-done", "", "", "");
                 break;
             }
             Ok((forward, addr)) = listener.accept() => {

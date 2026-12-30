@@ -272,7 +272,15 @@ void runMultiWindow(
       }
       break;
     case kAppTypeDesktopPortForward:
-      await restoreWindowPosition(WindowType.PortForward, windowId: kWindowId!);
+      if (argument['isRDP'] == true) {
+        // Compact window for RDP; the password dialog must still fit
+        final wc = WindowController.fromWindowId(kWindowId!);
+        await wc.setFrame(const Offset(0, 0) & const Size(480, 360));
+        await wc.center();
+      } else {
+        await restoreWindowPosition(WindowType.PortForward,
+            windowId: kWindowId!);
+      }
       break;
     case kAppTypeDesktopTerminal:
       await restoreWindowPosition(WindowType.Terminal, windowId: kWindowId!);
