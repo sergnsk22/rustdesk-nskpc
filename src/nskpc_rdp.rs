@@ -450,6 +450,37 @@ mod imp {
         }
     }
 
+    /// Removes temporary 127.0.0.x:port addresses from the mstsc history. Other entries stay.
+    const CLEAN_HISTORY: &str = r"
+$root = 'HKCU:\Software\Microsoft\Terminal Server Client'
+$own = '^127\.0\.0\.\d+:\d+$'
+$def = Join-Path $root 'Default'
+if (Test-Path $def) {
+    $key = Get-Item $def
+    $names = @($key.GetValueNames() | Where-Object { $_ -match '^MRU\d+$' } | Sort-Object { [int]$_.Substring(3) })
+    $keep = @($names | ForEach-Object { $key.GetValue($_) } | Where-Object { $_ -notmatch $own })
+    if ($keep.Count -lt $names.Count) {
+        $names | ForEach-Object { Remove-ItemProperty -Path $def -Name $_ }
+        for ($i = 0; $i -lt $keep.Count; $i++) {
+            New-ItemProperty -Path $def -Name ('MRU' + $i) -Value $keep[$i] -PropertyType String | Out-Null
+        }
+    }
+}
+Get-ChildItem (Join-Path $root 'Servers') -ErrorAction SilentlyContinue |
+    Where-Object { $_.PSChildName -match '^127\.0\.0\.\d+(:\d+)?$' } |
+    Remove-Item -Recurse -Force
+";
+
+    fn clean_history() {
+        let res = Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", CLEAN_HISTORY])
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+        if let Err(err) = res {
+            hbb_common::log::warn!("failed to clean the RDP history: {}", err);
+        }
+    }
+
     pub fn launch(
         ip: Ipv4Addr,
         port: u16,
@@ -484,6 +515,7 @@ mod imp {
             wait_for_process(pid);
             if clients.fetch_sub(1, Ordering::SeqCst) == 1 {
                 credential_delete(&target);
+                clean_history();
                 // Короткая пауза, чтобы последние данные ушли по туннелю.
                 std::thread::sleep(Duration::from_secs(3));
                 on_idle();
