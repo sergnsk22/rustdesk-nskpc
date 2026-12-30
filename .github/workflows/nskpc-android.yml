@@ -6,7 +6,6 @@ on:
   workflow_dispatch:
   push:
     branches: [upstream-fixes]
-    paths: [.github/workflows/nskpc-android.yml]
 
 permissions:
   contents: read
