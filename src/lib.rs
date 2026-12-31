@@ -50,7 +50,6 @@ mod clipboard;
 pub mod core_main;
 mod custom_server;
 mod nskpc;
-// Android: caller side only; the callee agent is started on desktop only.
 #[cfg(not(target_os = "ios"))]
 pub(crate) mod nskpc_coord;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
